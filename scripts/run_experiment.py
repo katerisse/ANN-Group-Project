@@ -83,6 +83,21 @@ def eval_split(tune_only: bool) -> str:
     return Split.VAL_TUNE.value if tune_only else Split.VAL_TEST.value
 
 
+def prune_checkpoints(out_dir: Path, keep: bool) -> list[Path]:
+    """Delete saved ``.keras`` files unless ``keep`` is set.
+
+    Returns the checkpoints that remain, so a run can record where its weights
+    went. Keeping them makes probes, MIA, and relearning re-runnable without
+    retraining.
+    """
+    saved = sorted(out_dir.glob("*.keras"))
+    if keep:
+        return saved
+    for path in saved:
+        path.unlink()
+    return []
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path("configs/phase1_resnet50.yaml"))
@@ -94,6 +109,14 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--max-batches", type=int, default=None)
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument(
+        "--keep-checkpoints",
+        action="store_true",
+        help=(
+            "Keep trained .keras files for post-hoc analysis instead of "
+            "deleting them after each run."
+        ),
+    )
     parser.add_argument(
         "--tune-only",
         action="store_true",
@@ -119,6 +142,9 @@ def main() -> None:
     )
     out_root = Path(args.output or config["results_dir"])
     out_root.mkdir(parents=True, exist_ok=True)
+    keep_checkpoints = bool(
+        args.keep_checkpoints or config.get("keep_checkpoints", False)
+    )
     rows = load_manifest(manifest)
 
     datasets = build_datasets(
@@ -173,8 +199,7 @@ def main() -> None:
                 student, forget_ds, retain_ds, tune_ds, run_cfg, index,
                 teacher=teacher, out_dir=out_dir,
             )
-            for saved in out_dir.glob("*.keras"):
-                saved.unlink()
+            kept_checkpoints = prune_checkpoints(out_dir, keep_checkpoints)
 
             eval_ds = tune_ds if args.tune_only else test_ds
             eval_logits, eval_labels = collect_logits(trained, eval_ds)
@@ -192,6 +217,9 @@ def main() -> None:
                 "tune_split": Split.VAL_TUNE.value,
                 "eval_split": eval_split(args.tune_only),
                 "tune_only": bool(args.tune_only),
+                "checkpoints": [
+                    str(path.relative_to(out_root)) for path in kept_checkpoints
+                ],
             }
             if not args.tune_only:
                 record["probes"] = evaluate_probes(

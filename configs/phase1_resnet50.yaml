@@ -20,6 +20,10 @@ scrub_beta: 1.0
 patience: 0
 min_delta: 0.0
 save_checkpoints: false
+# Keep the trained .keras after the run. Used by the final evaluation so that
+# probes, MIA, and relearning can be re-run without retraining. The CLI flag
+# --keep-checkpoints overrides this.
+keep_checkpoints: false
 max_batches: 0  # 0 means the full manifest; small values are CPU proxies only.
 
 probe_max_samples: 4000
