@@ -1,0 +1,25 @@
+[project]
+seed = 42
+num_seeds = 5
+device = "auto"          # auto uses MPS if available, otherwise CUDA/CPU
+model_name = "ViT-B-16"
+pretrained = "laion2b_s34b_b88k"
+pooled_dim = 768
+embedding_dim = 512
+
+[train]
+method = "neggrad_plus"
+alpha = 1.0              # frozen dog-probe ascent weight
+lambda_retain = 1.0      # frozen retain-probe descent weight
+lambda_anchor = 0.1      # L2 anchor to the original projection
+steps = 200
+batch_size = 64
+lr = 1.0e-4
+log_every = 25
+
+[eval]
+bootstrap_samples = 1000
+ci = 0.95
+knn_k = 10
+retrieval_ks = [1, 5]
+tpr_at_fpr = 0.01
