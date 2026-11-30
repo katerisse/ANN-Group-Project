@@ -44,7 +44,7 @@ Actual contents of this checkout:
 │       ├── experiment.md
 │       ├── feature-request.md
 │       └── pull-request.md
-├── Dataset/                 # local, untracked image data (see below)
+├── Dataset/                 # untracked, non-canonical Kaggle Animals-90 set (see below)
 ├── AGENTS.md                # rules for AI coding agents
 └── README.md                # this file (human-facing project docs)
 ```
@@ -52,7 +52,8 @@ Actual contents of this checkout:
 Notes:
 
 - The pull request template is stored in `.github/ISSUE_TEMPLATE/pull-request.md`.
-- `Dataset/` is not committed and must never be committed.
+- `Dataset/` is not committed and must never be committed. The canonical ImageNet data
+  lives outside this repository; see "Dataset information" below.
 - `.DS_Store` is an untracked macOS file, not project content.
 - `AGENTS.md` holds the rules AI coding agents must follow in this repository.
 - `TODO: add source/, scripts/, tests/, docs/, and artifacts/ directories when code lands.`
@@ -60,33 +61,42 @@ Notes:
 
 ## Dataset information
 
-The dataset is present locally but untracked:
+The canonical dataset for this project is the team's ImageNet class-folder download, not
+the Kaggle animal dataset.
 
-- Path: `Dataset/animals/animals/<class_name>/*.jpg`
-- 90 class folders, 5,400 JPG files (60 per class), approximately 677 MB on disk
-- Class names are listed in `Dataset/name of the animals.txt` (alphabetical order; `dog`
-  is one of the classes)
-- Source given during project planning:
-  <https://www.kaggle.com/datasets/iamsouravbanerjee/animal-image-dataset-90-different-animals>
+Verified facts about the local ImageNet download (on the project owner's machine):
 
-The images originate from web sources. Treat the data as research material only and do not
-redistribute it in this repository. `TODO: record the exact license/attribution text.`
+- Path: `~/Downloads/archive (1)/<class_name>/*.jpg`
+- 1,000 class folders and 539,826 JPG files, approximately 8.2 GB
+- Includes dog breeds such as `affenpinscher`, `chihuahua`, `golden_retriever`, and
+  `labrador_retriever`
+- The path is machine-specific; scripts must accept a dataset path as an argument and fail
+  clearly when it is missing. Never commit the images.
+- `TODO: record the exact source URL and license/attribution text.`
+- `TODO: verify whether this local copy is the full ImageNet-1k training set or a subset;
+  issue #5 describes 1,281,167 training and 50,000 validation images, which does not match
+  the local count above.`
 
-Rules for agents and contributors:
+The repository's `Dataset/` directory is a different, **non-canonical** dataset: the Kaggle
+Animals-90 set at `Dataset/animals/animals/<class_name>/*.jpg` (90 class folders, 5,400
+JPG files, ~677 MB, with class names in `Dataset/name of the animals.txt`). Do not use it
+for ImageNet experiments, and do not edit, move, delete, or commit it.
 
-- Do not edit, move, delete, or commit anything under `Dataset/`. Scripts must accept a
-  dataset path and fail clearly when it is missing.
-- `TODO: document the final train/validation/test split protocol and any data manifest.`
+`TODO: document the final ImageNet train/validation/test split protocol and any manifests.`
+
+`TODO: team decision pending — issue #4 describes LAION-2B images for the CLIP track,
+while issues #5–#7 describe ImageNet. This documentation records the conflict but does not
+resolve it.`
 
 ## Model architecture and methodology
 
 `TODO: no model code exists in this checkout. Document the selected architecture, input
 size, output classes, and training configuration once the model is implemented.`
 
-The intended methodology is a controlled comparison: two models trained with the same
-pipeline, one with dogs included and one with dog training images excluded, followed by
-evaluation on held-out data. `TODO: confirm whether this remains the final design; other
-approaches have been proposed in unmerged work and are not part of this checkout.`
+Experiment plans are tracked in GitHub issues: #4 proposes CLIP embedding-level
+unlearning, and #5–#7 propose ImageNet-1k ResNet50 unlearning. None of these is implemented
+in this checkout. `TODO: confirm which design is canonical and document the chosen
+architecture, forget/retain groups, and evaluation protocol here once implemented.`
 
 `TODO: document preprocessing, augmentation, seeds, optimizer, learning rate, batch size,
 training budget, and checkpoint format.`
