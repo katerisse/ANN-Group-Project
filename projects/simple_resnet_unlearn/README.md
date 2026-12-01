@@ -112,6 +112,42 @@ Use `val_tune` for all development; run `val_test` once only after the code and
 figure definitions are frozen. All generated files live under gitignored
 `results/`. The separate generic plotter proposed in #72 is not used here.
 
+### Findings (final `val_test`, code frozen at `e798d63`)
+
+One `val_tune` pass was used to develop and inspect the figures; `val_test`
+was then evaluated exactly once. Both splits contain 102 images across the 51
+selected classes (2 per class per split). The unlearned model is the one saved
+by the #74 run in `results/simple_resnet_unlearn_full/final_valtest/`.
+
+| metric (true group) | before | after |
+|---|---|---|
+| dog exact top-1 (50 images, 25 breeds) | 0.90 | 0.62 |
+| dog probability mass (dog images) | 0.850 | 0.614 |
+| wild-canid top-1 (12 images) | 0.75 | 0.75 |
+| wild-canid mean true-class confidence | 0.699 | 0.619 |
+| wild-canid dog probability mass | 0.027 | 0.000 |
+| extended-canid top-1 (10 images) | 1.00 | 1.00 |
+| appliance top-1 (18 images) | 0.94 | 0.94 |
+| control top-1 (12 images) | 1.00 | 1.00 |
+
+Per-breed: 5 of 25 breeds went from 1.00 to 0.00 exact top-1 (Siberian_husky,
+malamute, Walker_hound, Staffordshire_bullterrier, Shetland_sheepdog); 4 more
+fell by 0.5; 16 were unchanged. All appliance and control classes retained
+their before top-1, including `frying_pan` at 0.50 both times.
+
+Hypotheses: H1 (dog-specific forgetting) is supported. H2/H3 are only weakly
+supported: wild-canid top-1 and dog/canid confusion were unchanged on
+`val_test`, though wild-canid confidence fell 0.699 → 0.619 and its dog
+probability mass fell 0.027 → 0.000. On `val_tune` wild-canid top-1 fell
+0.833 → 0.750, so the spillover signal is small and split-dependent. H4 is
+true by construction: the backbone is frozen, so no feature-space drift can be
+observed. All figures state this limitation.
+
+Limitations: two images per class per split make per-class rates coarse; the
+unlearned model was trained with the reduced-budget #67 manifest from #74; and
+the metrics are prediction-space only. Figure 6 (step curves) was optional and
+is not implemented.
+
 ## Limitations
 
 - Uses a small number of images (`--max-images`) and steps (`--steps`) so it
