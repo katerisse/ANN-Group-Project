@@ -56,6 +56,62 @@ Both are generated outputs and should not be committed.
 4. `head_weight_delta_l2` compares the head weights before and after NegGrad,
    so weight change is recorded directly rather than inferred from metrics.
 
+## Phase 2 evaluation and figures (#79)
+
+Three small scripts evaluate the saved unlearned model against the original
+ResNet50 and plot the result. They compare the model saved by `unlearn.py` with
+`ResNet50(weights="imagenet")`; no new training happens here. This is the
+prediction-space adaptation of #64: the #74 backbone is frozen, so `avg_pool`
+features are identical before and after and feature-space probes would measure
+zero by construction.
+
+1. Build a small local manifest (only `val_tune` and `val_test`; 2 images per
+   class per split). Class names come from #64, dog classes from #67, and every
+   name is resolved through `manifests/class_index.csv`:
+
+   ```bash
+   python projects/simple_resnet_unlearn/build_phase2_manifest.py \
+     --class-index manifests/class_index.csv \
+     --dog-classes manifests/cnn_unlearning/subset_classes.json \
+     --root "$HOME/Documents/imagenet" \
+     --output results/phase2_eval/phase2_manifest.csv \
+     --seed 2026 --per-class-per-split 2
+   ```
+
+2. Evaluate both models on one split:
+
+   ```bash
+   python projects/simple_resnet_unlearn/evaluate_phase2.py \
+     --manifest results/phase2_eval/phase2_manifest.csv \
+     --root "$HOME/Documents/imagenet" \
+     --model results/simple_resnet_unlearn_full/final_valtest/unlearned_resnet50.keras \
+     --out-dir results/phase2_eval/val_tune \
+     --eval-split val_tune --max-images 128 \
+     --class-index manifests/class_index.csv
+   ```
+
+   Writes `phase2_metrics.json` (settings, per-class top-1/confidence,
+   confusion counts and fractions, dog probability mass, and aggregate
+   dog/wild-canid metrics) and `phase2_per_class.csv`.
+
+3. Plot Figures 1–5 from that JSON:
+
+   ```bash
+   python projects/simple_resnet_unlearn/plot_phase2.py \
+     --metrics results/phase2_eval/val_tune/phase2_metrics.json \
+     --out-dir results/phase2_eval/val_tune/figures
+   ```
+
+   Figure 1: per-breed dog paired bars; 2: predicted dog/canid/other fractions
+   by true group; 3: appliance/control confidence dumbbells with top-1; 4: dog
+   probability mass by group; 5: before/after confusion heatmaps. Every figure
+   caption states the split and the frozen-backbone limitation. Figure 6
+   (step-wise curves) from #79 is optional and not implemented here.
+
+Use `val_tune` for all development; run `val_test` once only after the code and
+figure definitions are frozen. All generated files live under gitignored
+`results/`. The separate generic plotter proposed in #72 is not used here.
+
 ## Limitations
 
 - Uses a small number of images (`--max-images`) and steps (`--steps`) so it
