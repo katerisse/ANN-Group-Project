@@ -1,0 +1,50 @@
+# Python caches and environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# Editors and OS files
+.DS_Store
+.idea/
+.vscode/
+
+# Local configuration and secrets
+.env
+.env.*
+*.env
+!.env.example
+
+# Datasets: never commit images or archives
+/data/
+/raw/
+Dataset/
+data/raw/
+*.jpg
+*.jpeg
+*.png
+*.zip
+*.tar
+*.tar.gz
+
+# Generated model artifacts, embeddings, and checkpoints
+/checkpoints/
+/models/
+artifacts/
+*.pt
+*.pth
+*.safetensors
+*.npz
+*.npy
+
+# Generated manifests, figures, and experiment outputs
+manifests/phase1_local*
+data/manifests/ghost.csv
+data/manifests/ghost.json
+results/
+results/figures/
+reports/raw/
+results/tables/main_ghost.csv
+results/tables/main_ghost.json
+results/tables/aggregate_ghost_check.csv
