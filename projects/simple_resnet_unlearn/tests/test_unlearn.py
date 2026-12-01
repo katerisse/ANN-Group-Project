@@ -111,17 +111,18 @@ class _StubModel:
         return self.logits
 
 
-def test_evaluate_counts_dog_and_retain_top1():
+def test_evaluate_separates_any_dog_from_exact_dog_accuracy():
     logits = np.full((4, 1000), -10.0, dtype=np.float32)
-    logits[0, 151] = 5.0  # dog correctly as dog
-    logits[1, 0] = 5.0  # dog wrongly as retain class
+    logits[0, 151] = 5.0  # dog correctly as its exact breed
+    logits[1, 152] = 5.0  # dog as a different dog breed
     logits[2, 0] = 5.0  # retain correct
     logits[3, 151] = 5.0  # retain wrongly as dog
     labels = np.array([151, 151, 0, 0])
 
-    metrics = unlearn.evaluate(_StubModel(logits), None, labels, {151})
+    metrics = unlearn.evaluate(_StubModel(logits), None, labels, {151, 152})
 
-    assert metrics["dog_top1"] == 0.5
+    assert metrics["dog_top1"] == 1.0
+    assert metrics["dog_exact_top1"] == 0.5
     assert metrics["retain_top1"] == 0.5
 
 
@@ -163,7 +164,7 @@ def test_run_writes_model_and_metrics(tmp_path):
     assert saved == report
     assert saved["settings"]["dog_indices"] == [151]
     assert saved["settings"]["eval_split"] == "val_test"
-    assert set(saved["before"]) == {"dog_top1", "retain_top1"}
+    assert set(saved["before"]) == {"dog_top1", "dog_exact_top1", "retain_top1"}
     assert len(saved["dog_loss_per_step"]) == 2
     assert saved["head_weight_delta_l2"] > 0.0
 

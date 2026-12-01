@@ -140,11 +140,19 @@ def evaluate(
     labels: np.ndarray,
     dog_indices: set[int],
 ) -> dict[str, float]:
-    """Report dog top-1 (predicted as any subset dog class) and retain top-1."""
+    """Report dog top-1, exact dog accuracy, and retain top-1.
+
+    ``dog_top1`` counts any subset dog class as correct, so it stays high when
+    the frozen backbone still separates dogs from non-dogs. ``dog_exact_top1``
+    requires the original breed and is the metric that shows head-level change.
+    """
     predicted = np.argmax(model(images, training=False).numpy(), axis=-1)
     dog = np.isin(labels, list(dog_indices))
     return {
         "dog_top1": float(np.mean(np.isin(predicted[dog], list(dog_indices))))
+        if dog.any()
+        else 0.0,
+        "dog_exact_top1": float(np.mean(predicted[dog] == labels[dog]))
         if dog.any()
         else 0.0,
         "retain_top1": float(np.mean(predicted[~dog] == labels[~dog]))

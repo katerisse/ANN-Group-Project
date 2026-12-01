@@ -34,8 +34,9 @@ Outputs under `--out-dir`:
 
 - `unlearned_resnet50.keras` — the model after NegGrad.
 - `metrics.json` — settings (including `eval_split`), seed, git SHA, before/after
-  metrics, the per-step dog loss, and `head_weight_delta_l2` (the L2 change in
-  head weights, proving an update occurred).
+  metrics (`dog_top1`, `dog_exact_top1`, `retain_top1`), the per-step dog loss,
+  and `head_weight_delta_l2` (the L2 change in head weights, proving an update
+  occurred).
 
 Both are generated outputs and should not be committed.
 
@@ -46,9 +47,10 @@ Both are generated outputs and should not be committed.
 2. `neggrad_step()` minimises the **negative** dog cross-entropy, i.e. performs
    gradient ascent, so the head moves away from its dog predictions. Calls use
    `training=False`, so BatchNorm stays in inference mode.
-3. `evaluate()` computes `dog_top1` (dog images still predicted as one of the
-   dog classes in the subset) and `retain_top1` (non-dog images predicted
-   correctly) on the manifest's `--eval-split` split.
+3. `evaluate()` computes three metrics on the `--eval-split` split:
+   `dog_top1` (dog images still predicted as **any** subset dog class),
+   `dog_exact_top1` (dog images still predicted as their **exact** breed), and
+   `retain_top1` (non-dog images predicted correctly).
 4. `head_weight_delta_l2` compares the head weights before and after NegGrad,
    so weight change is recorded directly rather than inferred from metrics.
 
@@ -59,6 +61,9 @@ Both are generated outputs and should not be committed.
 - `dog_top1` counts only the dog classes present in the subset (25 in #67), not
   all 118 ImageNet dog breeds.
 - The backbone is frozen, so all weight changes are confined to the head; dog
-  features remain in the feature extractor.
+  features remain in the feature extractor. Because those features still
+  separate dogs from non-dogs, `dog_top1` can stay at 1.0 even after strong
+  unlearning. Use `dog_exact_top1` to see the change: on a deliberately extreme
+  proxy run it fell 1.0 → 0.125 while `dog_top1` stayed 1.0.
 - `val_test` is reported once, at the end. No method or threshold is selected
   on it.
