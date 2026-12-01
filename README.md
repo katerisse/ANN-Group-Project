@@ -45,7 +45,19 @@ path: download once to local disk, then train from there.
 
 ## Acquiring the data
 
-Choose one source:
+```text
+.
+├── .github/
+│   └── ISSUE_TEMPLATE/
+│       ├── bug-fix.md
+│       ├── chore-request.md
+│       ├── experiment.md
+│       ├── feature-request.md
+│       └── pull-request.md
+├── Dataset/                 # untracked, non-canonical Kaggle Animals-90 set (see below)
+├── AGENTS.md                # rules for AI coding agents
+└── README.md                # this file (human-facing project docs)
+```
 
 ```bash
 # Verify files you already downloaded
