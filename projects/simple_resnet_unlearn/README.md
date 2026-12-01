@@ -31,31 +31,52 @@ python projects/simple_resnet_unlearn/unlearn.py \
 after settings are fixed. `--max-images 0` loads all selected rows; evaluation
 is chunked by `--image-chunk-size` to limit memory spikes.
 
+### Full-backbone unlearning (#82)
+
+To remove dog information from representations (not just suppress the head), use
+`--trainable all` with GradDiff (NegGrad on dog forget batches + normal CE on
+retain batches):
+
+```bash
+python projects/simple_resnet_unlearn/unlearn.py \
+  --manifest /path/to/subset_manifest.csv \
+  --root "$HOME/Documents/imagenet" \
+  --out-dir results/simple_resnet_unlearn_full \
+  --trainable all --lambda-retain 1.0 \
+  --steps 200 --batch-size 16 --lr 1e-5 --seed 0 \
+  --max-images 0 --image-chunk-size 128 --eval-split val_tune
+```
+
+Start on `val_tune` and record any setting change. Run `val_test` once after
+settings are frozen. A Colab GPU is recommended for full-backbone runs.
+
 Outputs under `--out-dir`:
 
-- `unlearned_resnet50.keras` — the model after NegGrad.
-- `metrics.json` — settings (including `eval_split`), seed, git SHA, before/after
-  metrics (`dog_top1`, `dog_exact_top1`, `dog_exact_top1_by_class`,
-  `retain_top1`), the per-step dog loss,
-  and `head_weight_delta_l2` (the L2 change in head weights, proving an update
-  occurred).
+- `unlearned_resnet50.keras` — the model after unlearning.
+- `metrics.json` — settings (including `eval_split`, `trainable`,
+  `lambda_retain`), seed, git SHA, before/after metrics (`dog_top1`,
+  `dog_exact_top1`, `dog_exact_top1_by_class`, `retain_top1`), per-step dog
+  loss, `head_weight_delta_l2`, and `backbone_weight_delta_l2`. Full-backbone
+  runs also include `retain_loss_per_step` and `objective_per_step`.
 
 Both are generated outputs and should not be committed.
 
 ## How it works
 
-1. `freeze_backbone()` sets every layer except the last `Dense(1000)` head to
-   non-trainable and asserts the result.
-2. `neggrad_step()` minimises the **negative** dog cross-entropy, i.e. performs
-   gradient ascent, so the head moves away from its dog predictions. Calls use
-   `training=False`, so BatchNorm stays in inference mode.
-3. `evaluate()` computes metrics on the `--eval-split` split: `dog_top1` (dog
-   images still predicted as **any** subset dog class), `dog_exact_top1` (still
-   predicted as their **exact** breed), `dog_exact_top1_by_class` (that exact
-   breed accuracy broken down by ImageNet class index), and `retain_top1`
-   (non-dog images predicted correctly).
-4. `head_weight_delta_l2` compares the head weights before and after NegGrad,
-   so weight change is recorded directly rather than inferred from metrics.
+1. `configure_trainable()` sets `--trainable head` (freeze all but the final
+   `Dense(1000)` head) or `--trainable all` (unfreeze every layer for
+   representation-level unlearning).
+2. **Head-only mode (default):** `neggrad_step()` minimizes the **negative** dog
+   cross-entropy, i.e. gradient ascent on dog images, updating head weights only.
+   Calls use `training=False`, so BatchNorm stays in inference mode.
+3. **Full-backbone mode (`--trainable all`):** `graddiff_step()` samples a forget
+   dog batch and a retain non-dog batch each step and applies
+   `loss = -forget_ce + lambda_retain * retain_ce` over all trainable variables.
+4. `evaluate()` computes `dog_top1` (any subset dog class), `dog_exact_top1`
+   (exact breed), `dog_exact_top1_by_class`, and `retain_top1` on the
+   `--eval-split` split.
+5. `head_weight_delta_l2` and `backbone_weight_delta_l2` record weight changes
+   directly. In head-only mode backbone delta should remain 0.
 
 ## Phase 2 evaluation and figures (#79)
 

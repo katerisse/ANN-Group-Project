@@ -31,6 +31,7 @@ def _fixture(tmp_path: Path) -> tuple[Path, Path]:
     for folder, index, group, split, count in (
         ("Chihuahua", 151, "dog", "train_forget", 4),
         ("Chihuahua", 151, "dog", "val_test", 2),
+        ("tench", 0, "other", "train_retain", 4),
         ("tench", 0, "other", "val_test", 2),
     ):
         directory = root / folder
@@ -261,3 +262,106 @@ def test_evaluate_rows_matches_evaluate(tmp_path):
     direct = unlearn.evaluate(model, images, labels, {151})
     by_rows = unlearn.evaluate_rows(model, root, eval_rows, {151}, 0, chunk_size=2)
     assert direct == by_rows
+
+
+def test_configure_trainable_all_unfreezes_every_layer():
+    model = _model()
+    unlearn.configure_trainable(model, "all")
+    assert all(layer.trainable for layer in model.layers)
+
+
+def test_configure_trainable_head_freezes_backbone():
+    model = _model()
+    unlearn.configure_trainable(model, "all")
+    unlearn.configure_trainable(model, "head")
+    assert [layer.trainable for layer in model.layers] == [False, True]
+
+
+def test_graddiff_step_returns_losses_and_updates_all_weights():
+    keras.utils.set_random_seed(7)
+    model = keras.Sequential(
+        [
+            keras.Input((unlearn.IMAGE_SIZE, unlearn.IMAGE_SIZE, 3)),
+            keras.layers.Conv2D(2, 3, padding="same"),
+            keras.layers.GlobalAveragePooling2D(),
+            keras.layers.Dense(1000),
+        ]
+    )
+    unlearn.configure_trainable(model, "all")
+    head_before = unlearn.head_weight_snapshot(model)
+    backbone_vars = [v for layer in model.layers[:-1] for v in layer.variables]
+    backbone_before = unlearn.weight_snapshot(backbone_vars)
+    images = np.random.default_rng(8).normal(size=(2, 224, 224, 3)).astype(np.float32)
+    forget_labels = np.array([151, 151])
+    retain_labels = np.array([0, 1])
+    optimizer = keras.optimizers.SGD(learning_rate=0.1)
+
+    metrics = unlearn.graddiff_step(
+        model, images, forget_labels, images, retain_labels, optimizer, lambda_retain=1.0
+    )
+
+    assert set(metrics) == {"forget_ce", "retain_ce", "objective"}
+    assert metrics["objective"] == pytest.approx(-metrics["forget_ce"] + metrics["retain_ce"])
+    assert unlearn.head_weight_delta_l2(head_before, model) > 0.0
+    assert unlearn.weight_delta_l2(backbone_before, backbone_vars) > 0.0
+
+
+def test_run_all_mode_writes_retain_losses_and_backbone_delta(tmp_path):
+    manifest, root = _fixture(tmp_path)
+    args = argparse.Namespace(
+        manifest=manifest,
+        root=root,
+        out_dir=tmp_path / "out_all",
+        eval_split="val_test",
+        steps=2,
+        batch_size=2,
+        lr=0.1,
+        seed=3,
+        max_images=4,
+        image_chunk_size=2,
+        trainable="all",
+        lambda_retain=1.0,
+    )
+
+    model = keras.Sequential(
+        [
+            keras.Input((unlearn.IMAGE_SIZE, unlearn.IMAGE_SIZE, 3)),
+            keras.layers.Conv2D(2, 3, padding="same"),
+            keras.layers.GlobalAveragePooling2D(),
+            keras.layers.Dense(1000),
+        ]
+    )
+    report = unlearn.run(args, model)
+
+    assert report["settings"]["trainable"] == "all"
+    assert report["settings"]["lambda_retain"] == 1.0
+    assert len(report["dog_loss_per_step"]) == 2
+    assert len(report["retain_loss_per_step"]) == 2
+    assert len(report["objective_per_step"]) == 2
+    assert report["head_weight_delta_l2"] > 0.0
+    assert report["backbone_weight_delta_l2"] > 0.0
+    assert (args.out_dir / "metrics.json").is_file()
+
+
+def test_run_head_mode_reports_zero_backbone_delta(tmp_path):
+    manifest, root = _fixture(tmp_path)
+    args = argparse.Namespace(
+        manifest=manifest,
+        root=root,
+        out_dir=tmp_path / "out_head",
+        eval_split="val_test",
+        steps=1,
+        batch_size=2,
+        lr=0.1,
+        seed=3,
+        max_images=4,
+        image_chunk_size=2,
+        trainable="head",
+        lambda_retain=1.0,
+    )
+
+    report = unlearn.run(args, _model())
+
+    assert report["settings"]["trainable"] == "head"
+    assert report["backbone_weight_delta_l2"] == pytest.approx(0.0)
+    assert "retain_loss_per_step" not in report

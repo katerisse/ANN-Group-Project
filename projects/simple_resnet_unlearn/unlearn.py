@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Minimal ResNet50 dog unlearning demo.
 
-Load ImageNet ResNet50, freeze the pretrained feature extractor, update only
-the final classifier head with a few NegGrad steps on dog images, and report
-dog/retain top-1 before and after. This script is deliberately standalone: it
-reads a manifest CSV directly and imports nothing from ``src/unlearning``.
+Load ImageNet ResNet50 and run either head-only NegGrad (default) or
+full-backbone GradDiff unlearning on dog images, then report before/after
+dog/retain metrics. This script is deliberately standalone: it reads a manifest
+CSV directly and imports nothing from ``src/unlearning``.
 
-Example (once the #67 subset manifest exists):
+Example:
 
     python projects/simple_resnet_unlearn/unlearn.py \
         --manifest /path/to/subset_manifest.csv \
         --root ~/Documents/imagenet \
-        --out-dir results/simple_resnet_unlearn
+        --out-dir results/simple_resnet_unlearn \
+        --trainable head   # or all for full-backbone GradDiff
 """
 
 from __future__ import annotations
@@ -60,6 +61,19 @@ def parse_args() -> argparse.Namespace:
         default="val_tune",
         help="Split used for the before/after report. Default val_tune so "
         "val_test is reserved for one final run with frozen settings.",
+    )
+    parser.add_argument(
+        "--trainable",
+        choices=("head", "all"),
+        default="head",
+        help="Which weights to update: head-only (default) or all layers for "
+        "full-backbone unlearning.",
+    )
+    parser.add_argument(
+        "--lambda-retain",
+        type=float,
+        default=1.0,
+        help="Weight for retain loss in full-backbone GradDiff. Ignored for head-only.",
     )
     return parser.parse_args()
 
@@ -136,14 +150,30 @@ def build_model():
 
 def freeze_backbone(model) -> None:
     """Freeze every layer except the final Dense(1000) head, then assert it."""
+    configure_trainable(model, "head")
+
+
+def configure_trainable(model, mode: str = "head") -> None:
+    """Set which model weights are trainable.
+
+    mode="head": freeze everything except the final Dense(1000) head.
+    mode="all":  unfreeze all layers for full-backbone unlearning.
+    """
     head = model.layers[-1]
     if not isinstance(head, keras.layers.Dense) or head.units != 1000:
         raise ValueError("expected the final layer to be Dense(1000)")
-    for layer in model.layers[:-1]:
-        layer.trainable = False
-    head.trainable = True
-    assert all(not layer.trainable for layer in model.layers[:-1])
-    assert head.trainable
+    if mode == "head":
+        for layer in model.layers[:-1]:
+            layer.trainable = False
+        head.trainable = True
+        assert all(not layer.trainable for layer in model.layers[:-1])
+        assert head.trainable
+    elif mode == "all":
+        for layer in model.layers:
+            layer.trainable = True
+        assert all(layer.trainable for layer in model.layers)
+    else:
+        raise ValueError(f"unknown trainable mode: {mode}")
 
 
 def dog_loss(model, images: np.ndarray, labels: np.ndarray) -> float:
@@ -153,18 +183,70 @@ def dog_loss(model, images: np.ndarray, labels: np.ndarray) -> float:
     return float(tf.reduce_mean(loss).numpy())
 
 
-def neggrad_step(model, images: np.ndarray, labels: np.ndarray, optimizer) -> float:
-    """One gradient-ascent step on dog loss, updating only the head weights."""
-    head = model.layers[-1]
+def neggrad_step(
+    model,
+    images: np.ndarray,
+    labels: np.ndarray,
+    optimizer,
+    trainable_vars=None,
+    training: bool = False,
+) -> float:
+    """One gradient-ascent step on dog loss.
+
+    By default updates only the final head (legacy head-only behavior). Pass
+    trainable_vars=model.trainable_variables and training=True for full-backbone.
+    """
+    if trainable_vars is None:
+        trainable_vars = model.layers[-1].trainable_variables
     with tf.GradientTape() as tape:
-        logits = model(images, training=False)
+        logits = model(images, training=training)
         per_example = keras.losses.sparse_categorical_crossentropy(
             labels, logits, from_logits=True
         )
         objective = -tf.reduce_mean(per_example)  # ascent == minimise the negative
-    gradients = tape.gradient(objective, head.trainable_variables)
-    optimizer.apply_gradients(zip(gradients, head.trainable_variables))
+    gradients = tape.gradient(objective, trainable_vars)
+    optimizer.apply_gradients(zip(gradients, trainable_vars))
     return float(tf.reduce_mean(per_example).numpy())
+
+
+def graddiff_step(
+    model,
+    forget_images: np.ndarray,
+    forget_labels: np.ndarray,
+    retain_images: np.ndarray,
+    retain_labels: np.ndarray,
+    optimizer,
+    lambda_retain: float = 1.0,
+    trainable_vars=None,
+    training: bool = True,
+) -> dict[str, float]:
+    """One GradDiff step: ascend forget loss, descend retain loss.
+
+    loss = -forget_ce + lambda_retain * retain_ce
+    """
+    if trainable_vars is None:
+        trainable_vars = list(model.trainable_variables)
+    with tf.GradientTape() as tape:
+        forget_logits = model(forget_images, training=training)
+        forget_ce = tf.reduce_mean(
+            keras.losses.sparse_categorical_crossentropy(
+                forget_labels, forget_logits, from_logits=True
+            )
+        )
+        retain_logits = model(retain_images, training=training)
+        retain_ce = tf.reduce_mean(
+            keras.losses.sparse_categorical_crossentropy(
+                retain_labels, retain_logits, from_logits=True
+            )
+        )
+        objective = -forget_ce + lambda_retain * retain_ce
+    gradients = tape.gradient(objective, trainable_vars)
+    optimizer.apply_gradients(zip(gradients, trainable_vars))
+    return {
+        "forget_ce": float(forget_ce.numpy()),
+        "retain_ce": float(retain_ce.numpy()),
+        "objective": float(objective.numpy()),
+    }
 
 
 def predict_labels(model, images: np.ndarray, chunk_size: int = 128) -> np.ndarray:
@@ -256,6 +338,18 @@ def head_weight_delta_l2(original: list[np.ndarray], model) -> float:
     return float(np.sqrt(squared))
 
 
+def weight_snapshot(variables) -> list[np.ndarray]:
+    """Copy trainable variables so weight deltas can be reported."""
+    return [v.numpy().copy() for v in variables]
+
+
+def weight_delta_l2(original: list[np.ndarray], variables) -> float:
+    """L2 norm of weight change since ``original`` was captured."""
+    current = [v.numpy() for v in variables]
+    squared = sum(float(np.sum((a - b) ** 2)) for b, a in zip(original, current))
+    return float(np.sqrt(squared))
+
+
 def _git_sha() -> str:
     try:
         return subprocess.check_output(
@@ -265,9 +359,18 @@ def _git_sha() -> str:
         return "unknown"
 
 
+def _sample_batch(rows: list[dict], batch_size: int, rng: np.random.Generator) -> list[dict]:
+    """Sample a batch with replacement so small splits still work."""
+    if not rows:
+        raise ValueError("cannot sample from empty rows")
+    idx = rng.integers(0, len(rows), size=batch_size)
+    return [rows[int(i)] for i in idx]
+
+
 def run(args: argparse.Namespace, model) -> dict:
     """Run the whole demo with an injected model, returning the report dict."""
     keras.utils.set_random_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
     rows = load_rows(args.manifest)
     dog_indices = {
         int(row["class_index_0b"]) for row in rows if row["group"] == "dog"
@@ -275,14 +378,26 @@ def run(args: argparse.Namespace, model) -> dict:
     if not dog_indices:
         raise ValueError("manifest contains no rows with group='dog'")
 
+    trainable = getattr(args, "trainable", "head")
+    lambda_retain = float(getattr(args, "lambda_retain", 1.0))
     train_rows = select_image_rows(select_rows(rows, "train_forget", "dog"), args.max_images)
+    retain_rows = select_image_rows(select_rows(rows, "train_retain"), args.max_images)
     eval_rows = select_image_rows(select_rows(rows, args.eval_split), args.max_images)
     if not train_rows:
         raise ValueError("no train_forget dog rows selected")
+    if trainable == "all" and not retain_rows:
+        raise ValueError("no train_retain rows selected for full-backbone unlearning")
     chunk_size = getattr(args, "image_chunk_size", 128)
 
-    freeze_backbone(model)
+    configure_trainable(model, trainable)
     original_head = head_weight_snapshot(model)
+    backbone_vars = [v for layer in model.layers[:-1] for v in layer.trainable_variables]
+    # Snapshot backbone vars in their original trainable state? For head mode they
+    # are not trainable, but we still want to report whether they changed (they
+    # shouldn't). Capture all backbone variables regardless of trainable flag.
+    all_backbone_vars = [v for layer in model.layers[:-1] for v in layer.variables]
+    original_backbone = weight_snapshot(all_backbone_vars)
+
     report = {
         "settings": {
             "manifest": str(args.manifest),
@@ -294,6 +409,8 @@ def run(args: argparse.Namespace, model) -> dict:
             "seed": args.seed,
             "max_images": args.max_images,
             "image_chunk_size": chunk_size,
+            "trainable": trainable,
+            "lambda_retain": lambda_retain,
             "dog_indices": sorted(dog_indices),
         },
         "git_sha": _git_sha(),
@@ -302,17 +419,43 @@ def run(args: argparse.Namespace, model) -> dict:
 
     optimizer = keras.optimizers.SGD(learning_rate=args.lr)
     dog_losses = []
+    retain_losses = []
+    objectives = []
     for step in range(args.steps):
-        start = (step * args.batch_size) % len(train_rows)
-        batch_rows = train_rows[start:start + args.batch_size]
-        if len(batch_rows) < args.batch_size:
-            batch_rows = batch_rows + train_rows[: args.batch_size - len(batch_rows)]
-        dog_images, dog_labels = load_images(args.root, batch_rows, 0)
-        dog_losses.append(neggrad_step(model, dog_images, dog_labels, optimizer))
+        if trainable == "head":
+            start = (step * args.batch_size) % len(train_rows)
+            batch_rows = train_rows[start:start + args.batch_size]
+            if len(batch_rows) < args.batch_size:
+                batch_rows = batch_rows + train_rows[: args.batch_size - len(batch_rows)]
+            dog_images, dog_labels = load_images(args.root, batch_rows, 0)
+            dog_losses.append(neggrad_step(model, dog_images, dog_labels, optimizer))
+        else:
+            forget_batch = _sample_batch(train_rows, args.batch_size, rng)
+            retain_batch = _sample_batch(retain_rows, args.batch_size, rng)
+            dog_images, dog_labels = load_images(args.root, forget_batch, 0)
+            retain_images, retain_labels = load_images(args.root, retain_batch, 0)
+            step_metrics = graddiff_step(
+                model,
+                dog_images,
+                dog_labels,
+                retain_images,
+                retain_labels,
+                optimizer,
+                lambda_retain=lambda_retain,
+                trainable_vars=list(model.trainable_variables),
+                training=True,
+            )
+            dog_losses.append(step_metrics["forget_ce"])
+            retain_losses.append(step_metrics["retain_ce"])
+            objectives.append(step_metrics["objective"])
 
     report["after"] = evaluate_rows(model, args.root, eval_rows, dog_indices, 0, chunk_size)
     report["dog_loss_per_step"] = dog_losses
+    if trainable == "all":
+        report["retain_loss_per_step"] = retain_losses
+        report["objective_per_step"] = objectives
     report["head_weight_delta_l2"] = head_weight_delta_l2(original_head, model)
+    report["backbone_weight_delta_l2"] = weight_delta_l2(original_backbone, all_backbone_vars)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     model.save(args.out_dir / "unlearned_resnet50.keras")
