@@ -85,6 +85,6 @@ def test_manifest_rows_use_flat_relative_paths(tmp_path):
     assert all((root / row.relative_path).is_file() for row in rows)
 
     dog_paths = {
-        row.relative_path for row in rows if row.class_index_0b == 150
+        row.relative_path for row in rows if row.class_index_0b == 151
     }
     assert len(dog_paths) == 4

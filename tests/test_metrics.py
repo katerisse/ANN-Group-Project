@@ -13,13 +13,13 @@ def test_probabilities_sum_to_one():
 
 
 def test_evaluate_reports_dog_retain_and_canid_metrics():
-    labels = np.array([150, 150, 268, 0, 0])
+    labels = np.array([151, 151, 269, 0, 0])
     logits = np.full((5, 1000), -10.0)
-    logits[0, 150] = 5.0  # correct dog
+    logits[0, 151] = 5.0  # correct dog (Chihuahua)
     logits[1, 0] = 5.0  # dog mistaken for tench
-    logits[2, 268] = 5.0  # correct canid
+    logits[2, 269] = 5.0  # correct canid (timber wolf)
     logits[3, 0] = 5.0  # correct retain
-    logits[4, 150] = 5.0  # retain mistaken for dog
+    logits[4, 151] = 5.0  # retain mistaken for dog
 
     metrics = evaluate(logits, labels, INDEX, teacher_logits=logits)
 

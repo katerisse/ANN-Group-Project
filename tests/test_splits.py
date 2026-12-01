@@ -14,7 +14,7 @@ from unlearning.splits import (
 )
 
 INDEX = load_class_index()
-INDICES = (0, 150, 268)
+INDICES = (0, 151, 269)
 CONFIG = DataConfig(
     seed=7,
     train_per_class=5,
@@ -26,7 +26,7 @@ CONFIG = DataConfig(
 
 @pytest.fixture
 def root(tmp_path):
-    counts = {0: 5, 150: 9, 268: 5}
+    counts = {0: 5, 151: 9, 269: 5}
     return make_dataset(tmp_path / "imagenet", INDICES, counts, val_count=6)
 
 

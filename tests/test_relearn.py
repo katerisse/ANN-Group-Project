@@ -23,13 +23,13 @@ def _row(path: str, class_index: int) -> ManifestRow:
 
 
 def test_select_relearn_rows_caps_each_dog_class():
-    rows = [_row(f"dog/{i}.jpg", 150) for i in range(5)]
+    rows = [_row(f"dog/{i}.jpg", 151) for i in range(5)]
     rows += [_row(f"other/{i}.jpg", 0) for i in range(5)]
 
     selected = select_relearn_rows(rows, 2, INDEX, seed=3)
 
     assert len(selected) == 2
-    assert all(row.class_index_0b == 150 for row in selected)
+    assert all(row.class_index_0b == 151 for row in selected)
     assert selected == select_relearn_rows(rows, 2, INDEX, seed=3)
 
 
@@ -54,7 +54,7 @@ def _model():
 def _dataset(seed: int):
     rng = np.random.default_rng(seed)
     images = rng.normal(size=(8, 3)).astype(np.float32)
-    labels = np.full((8,), 150, dtype=np.int32)
+    labels = np.full((8,), 151, dtype=np.int32)
     return tf.data.Dataset.from_tensor_slices((images, labels)).batch(4)
 
 
@@ -70,7 +70,7 @@ def test_relearn_curve_records_one_value_per_epoch():
 def test_run_relearning_uses_each_budget_from_the_same_model():
     model = _model()
     before = model.get_weights()[0].copy()
-    rows = [_row(f"dog/{i}.jpg", 150) for i in range(25)]
+    rows = [_row(f"dog/{i}.jpg", 151) for i in range(25)]
 
     results = run_relearning(
         model,

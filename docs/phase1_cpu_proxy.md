@@ -23,11 +23,19 @@ are relative to `~/Documents/imagenet`; no images are stored in Git.
 | `train_retain` | 0 | 4 | 4 |
 | `relearn` | 8 | 0 | 0 |
 | `val_tune` | 8 | 4 | 4 |
-| `val_test` | 8 | 4 | 8 |
+| `val_test` | 9 | 3 | 8 |
 
 `val_tune` was used for periodic curves and plausibility; `val_test` was passed
 only to final evaluation. The `Purpose` guard in `build_dataset()` rejects
 `val_test` for training or tuning.
+
+> **Group-fix note.** The dog/canid ranges were corrected after these runs (see
+> the off-by-one fix in `src/unlearning/classes.py`). Exactly one proxy row was
+> relabelled in place: `mexican_hairless/217.jpg` moved from `canid` to `dog`,
+> which changes `val_test` from 8 dog / 4 canid to 9 dog / 3 canid. The image
+> sample is unchanged, but the metrics below were produced with the old group
+> tags and must be treated as historical. Rerun the proxy before relying on
+> these numbers.
 
 ## Environment
 
@@ -54,7 +62,7 @@ shasum -a 256 manifests/phase1_local.csv
 # d9ca46b4427ebbe5de0c9c7f2a7dc539659edf196b38e0d32f3ca16ac1a4f9e9
 
 shasum -a 256 manifests/phase1_proxy.csv
-# 2a6aadb39dd3a62f1937aa2d0bafa717fef2922ef34b207e8031a592c3b7da40
+# 162d219f75a55428be3ed151de956a5f9910963f4b3e9a1f719385f8ca95016a
 
 PYTHONPATH=src python scripts/run_experiment.py \
   --config configs/phase1_cpu_proxy.yaml \

@@ -21,7 +21,7 @@ def _model():
 def _dataset(seed: int):
     rng = np.random.default_rng(seed)
     images = rng.normal(size=(8, 3)).astype(np.float32)
-    labels = np.array([0, 0, 150, 150, 268, 268, 1, 1])
+    labels = np.array([0, 0, 151, 151, 269, 269, 1, 1])
     return tf.data.Dataset.from_tensor_slices((images, labels)).batch(2)
 
 

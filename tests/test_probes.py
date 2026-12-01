@@ -21,7 +21,7 @@ def _model():
 def _dataset(seed: int):
     rng = np.random.default_rng(seed)
     images = rng.normal(size=(12, 4, 4, 3)).astype(np.float32)
-    labels = np.array([150, 151, 268, 269, 0, 1, 2, 3, 0, 1, 2, 3])
+    labels = np.array([151, 152, 269, 270, 0, 1, 2, 3, 0, 1, 2, 3])
     return tf.data.Dataset.from_tensor_slices((images, labels)).batch(4)
 
 
@@ -30,7 +30,7 @@ def test_extract_features_uses_the_named_penultimate_layer():
 
     assert features.shape == (12, 3)
     assert labels.shape == (12,)
-    assert np.array_equal(labels[:4], [150, 151, 268, 269])
+    assert np.array_equal(labels[:4], [151, 152, 269, 270])
 
 
 def test_probe_on_separable_features_has_perfect_auc():
@@ -38,7 +38,7 @@ def test_probe_on_separable_features_has_perfect_auc():
     positives = rng.normal(-3, 0.2, size=(50, 2))
     negatives = rng.normal(3, 0.2, size=(50, 2))
     features = np.vstack([positives, negatives])
-    labels = np.array([150] * 50 + [0] * 50)
+    labels = np.array([151] * 50 + [0] * 50)
 
     dog = INDEX.indices(Group.DOG)
     probe = fit_probe(features, labels, dog, seed=1)
@@ -51,8 +51,8 @@ def test_probe_on_separable_features_has_perfect_auc():
 def test_probe_fit_is_reproducible_for_a_seed():
     rng = np.random.default_rng(2)
     features = rng.normal(size=(40, 3))
-    labels = np.array([150 if i % 2 else 0 for i in range(40)])
-    dog = (150, 151)
+    labels = np.array([151 if i % 2 else 0 for i in range(40)])
+    dog = (151, 152)
 
     first = fit_probe(features, labels, dog, seed=5).coef_
     second = fit_probe(features, labels, dog, seed=5).coef_

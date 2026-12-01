@@ -8,8 +8,11 @@ from enum import Enum
 from pathlib import Path
 
 CLASS_COUNT = 1000
-DOG_1B = range(151, 269)
-CANID_1B = range(269, 276)
+# ImageNet's 1-based dog-breed block is 152..269 and its canid block is
+# 270..276. The published 151/269 starts are one class too early: 151 is the
+# sea lion and 269 is the Mexican hairless (a dog).
+DOG_1B = range(152, 270)
+CANID_1B = range(270, 277)
 
 
 class Group(str, Enum):
@@ -54,11 +57,25 @@ class ClassIndex:
             range(1, CLASS_COUNT + 1)
         )
         assert len(self.indices(Group.DOG)) == 118
-        assert self.indices(Group.DOG) == tuple(range(150, 268))
+        assert self.indices(Group.DOG) == tuple(range(151, 269))
         assert len(self.indices(Group.CANID)) == 7
-        assert self.indices(Group.CANID) == tuple(range(268, 275))
+        assert self.indices(Group.CANID) == tuple(range(269, 276))
         assert len(self.indices(Group.OTHER)) == 875
         assert len(self.indices(Group.CANID) + self.indices(Group.OTHER)) == 882
+
+        # Named boundary checks: counts alone cannot detect a one-class shift
+        # that moves both ranges together.
+        by_name = {info.name: info for info in self._by_index.values()}
+        expected_groups = {
+            "sea_lion": Group.OTHER,
+            "Chihuahua": Group.DOG,
+            "Mexican_hairless": Group.DOG,
+            "timber_wolf": Group.CANID,
+            "African_hunting_dog": Group.CANID,
+            "hyena": Group.OTHER,
+        }
+        for name, expected in expected_groups.items():
+            assert self.group(by_name[name].model_index_0b) == expected, name
 
 
 def default_class_index_path() -> Path:
