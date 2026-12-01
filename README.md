@@ -183,6 +183,25 @@ limitations. The committed `configs/phase1_cpu_proxy.yaml` and
 `results/` are ignored. The proxy is not an acceptance result and issue #7
 remains open.
 
+## Plotting results
+
+`scripts/plot_results.py` turns an existing results directory into three PNGs:
+`step_curves.png`, `method_comparison.png` and `dog_confusions.png`. It reads
+only files already written by `run_experiment.py` and `evaluate.py`; it never
+computes or estimates a metric.
+
+```bash
+PYTHONPATH=src python scripts/plot_results.py --results-dir results/phase1
+```
+
+`step_curves.png` uses the `curve` field of `run.json`, which is measured on
+`val_tune` during training and never touches `val_test`. The method comparison
+and dog-confusion figures use final `val_test` outputs from `results_table.csv`
+and `confusions_*.csv`; the script refuses to draw them if any `run.json` in the
+directory is a tune-only run. Final figures should be generated only after the
+method and probe choices are frozen. Per-class and probe figures from issue
+#64 will be added when those outputs exist.
+
 ## Current status
 
 PR1 adds the class index and acquisition CLI, PR2 adds splits and auditing,
