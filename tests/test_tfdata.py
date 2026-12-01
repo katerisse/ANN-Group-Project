@@ -13,7 +13,7 @@ from unlearning.data.tfdata import (
 from unlearning.splits import Split, build_rows, write_manifest
 
 INDEX = load_class_index()
-INDICES = (0, 150)
+INDICES = (0, 151)
 CONFIG = DataConfig(
     seed=5,
     train_per_class=4,
@@ -26,7 +26,7 @@ CONFIG = DataConfig(
 @pytest.fixture
 def data(tmp_path):
     root = make_dataset(
-        tmp_path / "imagenet", INDICES, {0: 4, 150: 6}, val_count=4
+        tmp_path / "imagenet", INDICES, {0: 4, 151: 6}, val_count=4
     )
     manifest = tmp_path / "manifest.csv"
     rows = build_rows(root, INDEX, CONFIG)

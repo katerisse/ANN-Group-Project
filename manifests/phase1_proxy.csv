@@ -33,7 +33,7 @@ val_test,flat,dalmatian/051.jpg,252,251,n02110341,dalmatian,dog
 val_test,flat,pug/203.jpg,255,254,n02110958,pug,dog
 val_test,flat,newfoundland/588.jpg,257,256,n02111277,Newfoundland,dog
 val_test,flat,great_pyrenees/190.jpg,258,257,n02111500,Great_Pyrenees,dog
-val_test,flat,mexican_hairless/217.jpg,269,268,n02113978,Mexican_hairless,canid
+val_test,flat,mexican_hairless/217.jpg,269,268,n02113978,Mexican_hairless,dog
 val_test,flat,white_wolf/126.jpg,271,270,n02114548,white_wolf,canid
 val_test,flat,white_wolf/261.jpg,271,270,n02114548,white_wolf,canid
 val_test,flat,red_wolf/039.jpg,272,271,n02114712,red_wolf,canid
