@@ -145,9 +145,15 @@ def evaluate(
     ``dog_top1`` counts any subset dog class as correct, so it stays high when
     the frozen backbone still separates dogs from non-dogs. ``dog_exact_top1``
     requires the original breed and is the metric that shows head-level change.
+    ``dog_exact_top1_by_class`` breaks that down by ImageNet class index.
     """
     predicted = np.argmax(model(images, training=False).numpy(), axis=-1)
     dog = np.isin(labels, list(dog_indices))
+    per_breed = {
+        str(index): float(np.mean(predicted[labels == index] == index))
+        for index in sorted(dog_indices)
+        if (labels == index).any()
+    }
     return {
         "dog_top1": float(np.mean(np.isin(predicted[dog], list(dog_indices))))
         if dog.any()
@@ -155,6 +161,7 @@ def evaluate(
         "dog_exact_top1": float(np.mean(predicted[dog] == labels[dog]))
         if dog.any()
         else 0.0,
+        "dog_exact_top1_by_class": per_breed,
         "retain_top1": float(np.mean(predicted[~dog] == labels[~dog]))
         if (~dog).any()
         else 0.0,
