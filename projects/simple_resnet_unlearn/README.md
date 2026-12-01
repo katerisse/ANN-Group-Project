@@ -56,6 +56,98 @@ Both are generated outputs and should not be committed.
 4. `head_weight_delta_l2` compares the head weights before and after NegGrad,
    so weight change is recorded directly rather than inferred from metrics.
 
+## Phase 2 evaluation and figures (#79)
+
+Three small scripts evaluate the saved unlearned model against the original
+ResNet50 and plot the result. They compare the model saved by `unlearn.py` with
+`ResNet50(weights="imagenet")`; no new training happens here. This is the
+prediction-space adaptation of #64: the #74 backbone is frozen, so `avg_pool`
+features are identical before and after and feature-space probes would measure
+zero by construction.
+
+1. Build a small local manifest (only `val_tune` and `val_test`; 2 images per
+   class per split). Class names come from #64, dog classes from #67, and every
+   name is resolved through `manifests/class_index.csv`:
+
+   ```bash
+   python projects/simple_resnet_unlearn/build_phase2_manifest.py \
+     --class-index manifests/class_index.csv \
+     --dog-classes manifests/cnn_unlearning/subset_classes.json \
+     --root "$HOME/Documents/imagenet" \
+     --output results/phase2_eval/phase2_manifest.csv \
+     --seed 2026 --per-class-per-split 2
+   ```
+
+2. Evaluate both models on one split:
+
+   ```bash
+   python projects/simple_resnet_unlearn/evaluate_phase2.py \
+     --manifest results/phase2_eval/phase2_manifest.csv \
+     --root "$HOME/Documents/imagenet" \
+     --model results/simple_resnet_unlearn_full/final_valtest/unlearned_resnet50.keras \
+     --out-dir results/phase2_eval/val_tune \
+     --eval-split val_tune --max-images 128 \
+     --class-index manifests/class_index.csv
+   ```
+
+   Writes `phase2_metrics.json` (settings, per-class top-1/confidence,
+   confusion counts and fractions, dog probability mass, and aggregate
+   dog/wild-canid metrics) and `phase2_per_class.csv`.
+
+3. Plot Figures 1–5 from that JSON:
+
+   ```bash
+   python projects/simple_resnet_unlearn/plot_phase2.py \
+     --metrics results/phase2_eval/val_tune/phase2_metrics.json \
+     --out-dir results/phase2_eval/val_tune/figures
+   ```
+
+   Figure 1: per-breed dog paired bars; 2: predicted dog/canid/other fractions
+   by true group; 3: appliance/control confidence dumbbells with top-1; 4: dog
+   probability mass by group; 5: before/after confusion heatmaps. Every figure
+   caption states the split and the frozen-backbone limitation. Figure 6
+   (step-wise curves) from #79 is optional and not implemented here.
+
+Use `val_tune` for all development; run `val_test` once only after the code and
+figure definitions are frozen. All generated files live under gitignored
+`results/`. The separate generic plotter proposed in #72 is not used here.
+
+### Findings (final `val_test`, code frozen at `e798d63`)
+
+One `val_tune` pass was used to develop and inspect the figures; `val_test`
+was then evaluated exactly once. Both splits contain 102 images across the 51
+selected classes (2 per class per split). The unlearned model is the one saved
+by the #74 run in `results/simple_resnet_unlearn_full/final_valtest/`.
+
+| metric (true group) | before | after |
+|---|---|---|
+| dog exact top-1 (50 images, 25 breeds) | 0.90 | 0.62 |
+| dog probability mass (dog images) | 0.850 | 0.614 |
+| wild-canid top-1 (12 images) | 0.75 | 0.75 |
+| wild-canid mean true-class confidence | 0.699 | 0.619 |
+| wild-canid dog probability mass | 0.027 | 0.000 |
+| extended-canid top-1 (10 images) | 1.00 | 1.00 |
+| appliance top-1 (18 images) | 0.94 | 0.94 |
+| control top-1 (12 images) | 1.00 | 1.00 |
+
+Per-breed: 5 of 25 breeds went from 1.00 to 0.00 exact top-1 (Siberian_husky,
+malamute, Walker_hound, Staffordshire_bullterrier, Shetland_sheepdog); 4 more
+fell by 0.5; 16 were unchanged. All appliance and control classes retained
+their before top-1, including `frying_pan` at 0.50 both times.
+
+Hypotheses: H1 (dog-specific forgetting) is supported. H2/H3 are only weakly
+supported: wild-canid top-1 and dog/canid confusion were unchanged on
+`val_test`, though wild-canid confidence fell 0.699 → 0.619 and its dog
+probability mass fell 0.027 → 0.000. On `val_tune` wild-canid top-1 fell
+0.833 → 0.750, so the spillover signal is small and split-dependent. H4 is
+true by construction: the backbone is frozen, so no feature-space drift can be
+observed. All figures state this limitation.
+
+Limitations: two images per class per split make per-class rates coarse; the
+unlearned model was trained with the reduced-budget #67 manifest from #74; and
+the metrics are prediction-space only. Figure 6 (step curves) was optional and
+is not implemented.
+
 ## Limitations
 
 - Uses a small number of images (`--max-images`) and steps (`--steps`) so it
