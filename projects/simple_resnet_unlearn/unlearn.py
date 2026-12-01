@@ -42,7 +42,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--max-images", type=int, default=32)
+    parser.add_argument(
+        "--max-images",
+        type=int,
+        default=32,
+        help="Cap images loaded per split. Use 0 to load all selected rows.",
+    )
+    parser.add_argument(
+        "--image-chunk-size",
+        type=int,
+        default=128,
+        help="Images per inference chunk when evaluating large splits.",
+    )
     parser.add_argument(
         "--eval-split",
         choices=("val_tune", "val_test"),
@@ -74,16 +85,24 @@ def select_rows(rows: list[dict], split: str, group: str | None = None) -> list[
     ]
 
 
+def select_image_rows(rows: list[dict], max_images: int) -> list[dict]:
+    """Return the selected rows; max_images <= 0 means all rows."""
+    if max_images <= 0:
+        return list(rows)
+    return rows[:max_images]
+
+
 def load_images(
     root: Path,
     rows: list[dict],
     max_images: int,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Load a small batch of class-folder images and their ImageNet labels."""
+    """Load class-folder images and their ImageNet labels."""
     if not root.is_dir():
         raise FileNotFoundError(f"image root not found: {root}")
+    selected = select_image_rows(rows, max_images)
     images, labels = [], []
-    for row in rows[:max_images]:
+    for row in selected:
         path = root / row["relative_path"]
         if not path.is_file():
             raise FileNotFoundError(f"image not found: {path}")
@@ -94,6 +113,20 @@ def load_images(
     if not images:
         raise ValueError("no images selected; check --manifest, --root and split names")
     return np.stack(images), np.asarray(labels, dtype=np.int32)
+
+
+def iter_image_batches(
+    root: Path,
+    rows: list[dict],
+    max_images: int,
+    chunk_size: int,
+):
+    """Yield (images, labels) chunks without stacking all images in memory."""
+    selected = select_image_rows(rows, max_images)
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive")
+    for start in range(0, len(selected), chunk_size):
+        yield load_images(root, selected[start:start + chunk_size], 0)
 
 
 def build_model():
@@ -134,11 +167,25 @@ def neggrad_step(model, images: np.ndarray, labels: np.ndarray, optimizer) -> fl
     return float(tf.reduce_mean(per_example).numpy())
 
 
+def predict_labels(model, images: np.ndarray, chunk_size: int = 128) -> np.ndarray:
+    """Predict class indices, chunking inference to limit memory spikes."""
+    if images is None:
+        raise ValueError("images must not be None")
+    if chunk_size <= 0 or len(images) <= chunk_size:
+        return np.argmax(model(images, training=False).numpy(), axis=-1)
+    parts = []
+    for start in range(0, len(images), chunk_size):
+        batch = images[start:start + chunk_size]
+        parts.append(np.argmax(model(batch, training=False).numpy(), axis=-1))
+    return np.concatenate(parts)
+
+
 def evaluate(
     model,
-    images: np.ndarray,
+    images: np.ndarray | None,
     labels: np.ndarray,
     dog_indices: set[int],
+    chunk_size: int = 128,
 ) -> dict[str, float]:
     """Report dog top-1, exact dog accuracy, and retain top-1.
 
@@ -147,7 +194,36 @@ def evaluate(
     requires the original breed and is the metric that shows head-level change.
     ``dog_exact_top1_by_class`` breaks that down by ImageNet class index.
     """
-    predicted = np.argmax(model(images, training=False).numpy(), axis=-1)
+    if images is None:
+        predicted = np.argmax(model(None, training=False).numpy(), axis=-1)
+    else:
+        predicted = predict_labels(model, images, chunk_size=chunk_size)
+    return _metrics_from_predictions(predicted, labels, dog_indices)
+
+
+def evaluate_rows(
+    model,
+    root: Path,
+    rows: list[dict],
+    dog_indices: set[int],
+    max_images: int,
+    chunk_size: int = 128,
+) -> dict[str, float]:
+    """Evaluate by loading/predicting one chunk at a time."""
+    selected = select_image_rows(rows, max_images)
+    labels = np.array([int(row["class_index_0b"]) for row in selected], dtype=np.int32)
+    if len(labels) == 0:
+        raise ValueError("no images selected; check --manifest, --root and split names")
+    predicted_parts = []
+    for images, _ in iter_image_batches(root, selected, 0, chunk_size):
+        predicted_parts.append(predict_labels(model, images, chunk_size=len(images)))
+    predicted = np.concatenate(predicted_parts)
+    return _metrics_from_predictions(predicted, labels, dog_indices)
+
+
+def _metrics_from_predictions(
+    predicted: np.ndarray, labels: np.ndarray, dog_indices: set[int]
+) -> dict[str, float]:
     dog = np.isin(labels, list(dog_indices))
     per_breed = {
         str(index): float(np.mean(predicted[labels == index] == index))
@@ -199,10 +275,11 @@ def run(args: argparse.Namespace, model) -> dict:
     if not dog_indices:
         raise ValueError("manifest contains no rows with group='dog'")
 
-    train_rows = select_rows(rows, "train_forget", "dog")
-    eval_rows = select_rows(rows, args.eval_split)
-    dog_images, dog_labels = load_images(args.root, train_rows, args.max_images)
-    eval_images, eval_labels = load_images(args.root, eval_rows, args.max_images)
+    train_rows = select_image_rows(select_rows(rows, "train_forget", "dog"), args.max_images)
+    eval_rows = select_image_rows(select_rows(rows, args.eval_split), args.max_images)
+    if not train_rows:
+        raise ValueError("no train_forget dog rows selected")
+    chunk_size = getattr(args, "image_chunk_size", 128)
 
     freeze_backbone(model)
     original_head = head_weight_snapshot(model)
@@ -216,27 +293,24 @@ def run(args: argparse.Namespace, model) -> dict:
             "lr": args.lr,
             "seed": args.seed,
             "max_images": args.max_images,
+            "image_chunk_size": chunk_size,
             "dog_indices": sorted(dog_indices),
         },
         "git_sha": _git_sha(),
-        "before": evaluate(model, eval_images, eval_labels, dog_indices),
+        "before": evaluate_rows(model, args.root, eval_rows, dog_indices, 0, chunk_size),
     }
 
     optimizer = keras.optimizers.SGD(learning_rate=args.lr)
     dog_losses = []
     for step in range(args.steps):
-        start = (step * args.batch_size) % len(dog_labels)
-        batch = slice(start, start + args.batch_size)
-        dog_losses.append(
-            neggrad_step(
-                model,
-                dog_images[batch],
-                dog_labels[batch],
-                optimizer,
-            )
-        )
+        start = (step * args.batch_size) % len(train_rows)
+        batch_rows = train_rows[start:start + args.batch_size]
+        if len(batch_rows) < args.batch_size:
+            batch_rows = batch_rows + train_rows[: args.batch_size - len(batch_rows)]
+        dog_images, dog_labels = load_images(args.root, batch_rows, 0)
+        dog_losses.append(neggrad_step(model, dog_images, dog_labels, optimizer))
 
-    report["after"] = evaluate(model, eval_images, eval_labels, dog_indices)
+    report["after"] = evaluate_rows(model, args.root, eval_rows, dog_indices, 0, chunk_size)
     report["dog_loss_per_step"] = dog_losses
     report["head_weight_delta_l2"] = head_weight_delta_l2(original_head, model)
 
