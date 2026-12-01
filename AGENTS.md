@@ -32,7 +32,7 @@ Objectives:
 │       ├── chore-request.md     # small maintenance tasks
 │       ├── bug-fix.md           # bug reports
 │       └── pull-request.md      # required PR body template
-├── Dataset/                     # local, untracked images; read-only for agents
+├── Dataset/                     # untracked, non-canonical Kaggle set; read-only
 ├── README.md                    # human-facing project documentation
 └── AGENTS.md                    # this file: rules for agents
 ```
@@ -44,8 +44,13 @@ Responsibilities:
 - `README.md` — project overview, dataset, workflow, and contribution guidance. Update it
   only when the Issue asks for documentation and the facts are verifiable.
 - `AGENTS.md` — agent rules. Changes go through the same PR process as any other change.
-- `Dataset/` — downloaded Kaggle images (90 class folders, 5,400 JPG files). Never edit,
-  move, delete, or commit it. Scripts must take a dataset path and fail clearly if absent.
+- `Dataset/` — the **non-canonical** Kaggle Animals-90 download (90 class folders, 5,400
+  JPG files). Never edit, move, delete, or commit it, and do not use it for ImageNet
+  experiments.
+- Canonical data (outside the repo, on the owner's machine): ImageNet class folders at
+  `~/Downloads/archive (1)/<class_name>/*.jpg` (1,000 folders, 539,826 JPG files). Never
+  commit these images. Scripts must take a dataset path and fail clearly if absent.
+  `TODO: verify source, license, and whether this is the full ImageNet-1k set.`
 - `.DS_Store` — untracked macOS file, not project content.
 
 `TODO: src/, scripts/, tests/, docs/, artifacts/, .gitignore, and requirements.txt do not
