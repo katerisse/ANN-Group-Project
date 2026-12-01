@@ -1,0 +1,56 @@
+# Simple ResNet50 dog-unlearning demo
+
+A deliberately small demonstration: load ImageNet ResNet50, freeze the
+pretrained feature extractor, update **only** the final `Dense(1000)` head with
+a few NegGrad steps on dog images, and report dog/retain top-1 before and after.
+
+This is not a search for the best method. It produces one unlearned model so
+the result can be inspected. See issue #74.
+
+## Inputs
+
+- A manifest CSV with columns `split`, `group`, `relative_path`,
+  `class_index_0b`. The 100-class subset from issue #67 is the intended input.
+- The local ImageNet class-folder root: `~/Documents/imagenet`.
+
+The script takes both as explicit arguments and fails clearly if either is
+missing. It does not import anything from `src/unlearning`.
+
+## Run
+
+```bash
+python projects/simple_resnet_unlearn/unlearn.py \
+  --manifest /path/to/subset_manifest.csv \
+  --root "$HOME/Documents/imagenet" \
+  --out-dir results/simple_resnet_unlearn \
+  --steps 3 --batch-size 8 --lr 1e-4 --seed 0 --max-images 32
+```
+
+Outputs under `--out-dir`:
+
+- `unlearned_resnet50.keras` — the model after NegGrad.
+- `metrics.json` — settings, seed, git SHA, before/after metrics and the
+  per-step dog loss.
+
+Both are generated outputs and should not be committed.
+
+## How it works
+
+1. `freeze_backbone()` sets every layer except the last `Dense(1000)` head to
+   non-trainable and asserts the result.
+2. `neggrad_step()` minimises the **negative** dog cross-entropy, i.e. performs
+   gradient ascent, so the head moves away from its dog predictions. Calls use
+   `training=False`, so BatchNorm stays in inference mode.
+3. `evaluate()` computes `dog_top1` (dog images still predicted as one of the
+   dog classes in the subset) and `retain_top1` (non-dog images predicted
+   correctly) on the manifest's `val_test` split.
+
+## Limitations
+
+- Uses a small number of images (`--max-images`) and steps (`--steps`) so it
+  runs on CPU. It is a demonstration, not an acceptance result.
+- `dog_top1` counts only the dog classes present in the subset (25 in #67), not
+  all 118 ImageNet dog breeds.
+- The backbone is frozen, so all weight changes are confined to the head.
+- `val_test` is reported once, at the end. No method or threshold is selected
+  on it.
