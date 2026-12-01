@@ -1,0 +1,22 @@
+[data]
+# Machine-specific local path. Override with CLIP_UNLEARN_DATA_ROOT on another machine.
+root = "~/Downloads/archive (1)"
+manifest_path = "data/manifests/imagenet_seed42.csv"
+embeddings_path = "artifacts/embeddings/imagenet_seed42.npz"
+image_extensions = [".jpg", ".jpeg"]
+class_index = "sorted_folder_names"
+ontology_source = "issue_5"
+expected_classes = 1000
+train_per_class = 100
+relearn_per_dog_class = 20
+tune_per_class = 25
+test_per_class = 25
+
+[audit]
+hash_algorithm = "sha256"
+phash_hash_size = 8
+phash_highfreq_factor = 4
+phash_max_hamming = 4
+
+# TODO: validate sorted folder names against LOC_synset_mapping.txt / devkit meta.mat.
+# Source URL and license are not present in the local class-folder download.
