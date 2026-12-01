@@ -23,14 +23,19 @@ python projects/simple_resnet_unlearn/unlearn.py \
   --manifest /path/to/subset_manifest.csv \
   --root "$HOME/Documents/imagenet" \
   --out-dir results/simple_resnet_unlearn \
-  --steps 3 --batch-size 8 --lr 1e-4 --seed 0 --max-images 32
+  --steps 3 --batch-size 8 --lr 1e-4 --seed 0 --max-images 32 \
+  --eval-split val_tune
 ```
+
+`--eval-split` is `val_tune` by default. Use `val_test` only for one final run
+after settings are fixed.
 
 Outputs under `--out-dir`:
 
 - `unlearned_resnet50.keras` — the model after NegGrad.
-- `metrics.json` — settings, seed, git SHA, before/after metrics and the
-  per-step dog loss.
+- `metrics.json` — settings (including `eval_split`), seed, git SHA, before/after
+  metrics, the per-step dog loss, and `head_weight_delta_l2` (the L2 change in
+  head weights, proving an update occurred).
 
 Both are generated outputs and should not be committed.
 
@@ -43,7 +48,9 @@ Both are generated outputs and should not be committed.
    `training=False`, so BatchNorm stays in inference mode.
 3. `evaluate()` computes `dog_top1` (dog images still predicted as one of the
    dog classes in the subset) and `retain_top1` (non-dog images predicted
-   correctly) on the manifest's `val_test` split.
+   correctly) on the manifest's `--eval-split` split.
+4. `head_weight_delta_l2` compares the head weights before and after NegGrad,
+   so weight change is recorded directly rather than inferred from metrics.
 
 ## Limitations
 
@@ -51,6 +58,7 @@ Both are generated outputs and should not be committed.
   runs on CPU. It is a demonstration, not an acceptance result.
 - `dog_top1` counts only the dog classes present in the subset (25 in #67), not
   all 118 ImageNet dog breeds.
-- The backbone is frozen, so all weight changes are confined to the head.
+- The backbone is frozen, so all weight changes are confined to the head; dog
+  features remain in the feature extractor.
 - `val_test` is reported once, at the end. No method or threshold is selected
   on it.

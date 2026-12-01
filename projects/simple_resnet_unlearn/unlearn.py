@@ -43,6 +43,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-images", type=int, default=32)
+    parser.add_argument(
+        "--eval-split",
+        choices=("val_tune", "val_test"),
+        default="val_tune",
+        help="Split used for the before/after report. Default val_tune so "
+        "val_test is reserved for one final run with frozen settings.",
+    )
     return parser.parse_args()
 
 
@@ -146,6 +153,18 @@ def evaluate(
     }
 
 
+def head_weight_snapshot(model) -> list[np.ndarray]:
+    """Copy the head's trainable weights so we can prove they changed."""
+    return [variable.numpy().copy() for variable in model.layers[-1].trainable_variables]
+
+
+def head_weight_delta_l2(original: list[np.ndarray], model) -> float:
+    """L2 norm of the head-weight change since ``original`` was captured."""
+    current = [variable.numpy() for variable in model.layers[-1].trainable_variables]
+    squared = sum(float(np.sum((after - before) ** 2)) for before, after in zip(original, current))
+    return float(np.sqrt(squared))
+
+
 def _git_sha() -> str:
     try:
         return subprocess.check_output(
@@ -166,15 +185,17 @@ def run(args: argparse.Namespace, model) -> dict:
         raise ValueError("manifest contains no rows with group='dog'")
 
     train_rows = select_rows(rows, "train_forget", "dog")
-    eval_rows = select_rows(rows, "val_test")
+    eval_rows = select_rows(rows, args.eval_split)
     dog_images, dog_labels = load_images(args.root, train_rows, args.max_images)
     eval_images, eval_labels = load_images(args.root, eval_rows, args.max_images)
 
     freeze_backbone(model)
+    original_head = head_weight_snapshot(model)
     report = {
         "settings": {
             "manifest": str(args.manifest),
             "root": str(args.root),
+            "eval_split": args.eval_split,
             "steps": args.steps,
             "batch_size": args.batch_size,
             "lr": args.lr,
@@ -202,6 +223,7 @@ def run(args: argparse.Namespace, model) -> dict:
 
     report["after"] = evaluate(model, eval_images, eval_labels, dog_indices)
     report["dog_loss_per_step"] = dog_losses
+    report["head_weight_delta_l2"] = head_weight_delta_l2(original_head, model)
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     model.save(args.out_dir / "unlearned_resnet50.keras")

@@ -147,6 +147,7 @@ def test_run_writes_model_and_metrics(tmp_path):
         manifest=manifest,
         root=root,
         out_dir=tmp_path / "out",
+        eval_split="val_test",
         steps=2,
         batch_size=2,
         lr=0.1,
@@ -161,5 +162,28 @@ def test_run_writes_model_and_metrics(tmp_path):
     saved = json.loads((args.out_dir / "metrics.json").read_text())
     assert saved == report
     assert saved["settings"]["dog_indices"] == [151]
+    assert saved["settings"]["eval_split"] == "val_test"
     assert set(saved["before"]) == {"dog_top1", "retain_top1"}
     assert len(saved["dog_loss_per_step"]) == 2
+    assert saved["head_weight_delta_l2"] > 0.0
+
+
+def test_head_weight_delta_l2_is_zero_without_change():
+    model = _model()
+    unlearn.freeze_backbone(model)
+    original = unlearn.head_weight_snapshot(model)
+
+    assert unlearn.head_weight_delta_l2(original, model) == 0.0
+
+
+def test_head_weight_delta_l2_grows_after_neggrad():
+    keras.utils.set_random_seed(5)
+    model = _model()
+    unlearn.freeze_backbone(model)
+    original = unlearn.head_weight_snapshot(model)
+    images = np.random.default_rng(6).normal(size=(2, 224, 224, 3)).astype(np.float32)
+    labels = np.array([151, 151])
+
+    unlearn.neggrad_step(model, images, labels, keras.optimizers.SGD(learning_rate=0.5))
+
+    assert unlearn.head_weight_delta_l2(original, model) > 0.0
