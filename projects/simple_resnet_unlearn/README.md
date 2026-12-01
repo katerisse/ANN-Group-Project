@@ -24,11 +24,12 @@ python projects/simple_resnet_unlearn/unlearn.py \
   --root "$HOME/Documents/imagenet" \
   --out-dir results/simple_resnet_unlearn \
   --steps 3 --batch-size 8 --lr 1e-4 --seed 0 --max-images 32 \
-  --eval-split val_tune
+  --image-chunk-size 128 --eval-split val_tune
 ```
 
 `--eval-split` is `val_tune` by default. Use `val_test` only for one final run
-after settings are fixed.
+after settings are fixed. `--max-images 0` loads all selected rows; evaluation
+is chunked by `--image-chunk-size` to limit memory spikes.
 
 Outputs under `--out-dir`:
 
@@ -148,10 +149,52 @@ unlearned model was trained with the reduced-budget #67 manifest from #74; and
 the metrics are prediction-space only. Figure 6 (step curves) was optional and
 is not implemented.
 
+### Full #67 data run (#81)
+
+Issue #81 repeated the same head-only NegGrad method on the canonical #67
+15,500-row subset (seed 2026). `phase1_local.csv` and the subset were generated
+locally with the repo's existing scripts; the unlearned model was trained with
+the same settings as #74 (`steps=50, batch_size=32, lr=0.003, seed=0`) and
+evaluated with chunked inference (`--max-images 0 --image-chunk-size 128`).
+
+Data (generated outside the repo): `phase1_local.csv` sha256
+`9dd15d69af42ac3fd545c2fae27a0b84742c15643de5a82ec92f5911fcc83160`, 4 short
+classes; #67 subset 15,500 rows (`train_forget` 2,500; `train_retain` 7,500;
+`relearn` 500; `val_tune` 2,500; `val_test` 2,500). The full `val_tune`
+run used git SHA `0bf12e5` before the #81 chunking changes; evaluation code
+was then fixed for #67 group remapping and rerun.
+
+Full val_test (2,500 images, one evaluation pass after freezing; an additional
+full-split retain read was done on the same frozen split for completeness, with
+no selection):
+
+| metric | before | after |
+|---|---|---|
+| dog exact top-1 (625 images) | 0.8864 | 0.7440 |
+| dog top-1 (any dog, 625 images) | 0.9008 | 0.7552 |
+| retain top-1 (1,875 non-dog images) | 0.9056 | 0.9061 |
+| wild-canid top-1 (100 images, 4/6 #64 classes) | 0.90 | 0.90 |
+| wild-canid dog confusion | 0.010 | 0.010 |
+| wild-canid canid confusion | 0.940 | 0.940 |
+| extended-canid top-1 (25 images, 1/5 #64 classes) | 0.88 | 0.88 |
+| appliance top-1 (50 images, 2/9 #64 classes) | 1.00 | 1.00 |
+| control top-1 (25 images, 1/6 #64 classes) | 1.00 | 1.00 |
+
+#67 does not include most #64 probe classes; missing classes are reported in
+`phase2_metrics.json` as not evaluated, not silently dropped.
+
+Compared with the reduced-budget #79 run, the full #67 run shows the same
+pattern: substantial dog forgetting (exact 0.886 -> 0.744) with retain
+essentially unchanged and no measured canid/appliance/control top-1 drop on the
+available classes. The small wild-canid spillover seen on #79 val_tune
+(0.833 -> 0.750) is not present on full #67 val_test (0.90 -> 0.90), so H2/H3
+remain weak/inconclusive rather than confirmed. H4 remains true by
+construction.
+
 ## Limitations
 
-- Uses a small number of images (`--max-images`) and steps (`--steps`) so it
-  runs on CPU. It is a demonstration, not an acceptance result.
+- Uses a small number of images (`--max-images`) and steps (`--steps`) for the
+  small demo mode. The full #67 run uses `--max-images 0` with chunked eval.
 - `dog_top1` counts only the dog classes present in the subset (25 in #67), not
   all 118 ImageNet dog breeds.
 - The backbone is frozen, so all weight changes are confined to the head; dog

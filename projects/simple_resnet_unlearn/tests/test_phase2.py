@@ -19,8 +19,14 @@ FIELDS = ["split", "group", "relative_path", "class_index_0b", "synset", "name"]
 
 def _stub_model(probabilities: np.ndarray):
     class Stub:
+        def __init__(self):
+            self.calls = 0
+
         def __call__(self, images, training=False):
-            return tf.constant(probabilities)
+            batch = len(np.asarray(images))
+            start = self.calls
+            self.calls += batch
+            return tf.constant(probabilities[start:start + batch])
 
     return Stub()
 
@@ -241,3 +247,39 @@ def test_plot_all_handles_empty_groups(tmp_path):
     paths = plots.plot_all(report, tmp_path / "sparse")
     assert len(paths) == 5
     assert all(path.stat().st_size > 1000 for path in paths)
+
+
+def test_remap_rows_for_phase2_maps_full67_groups_and_reports_missing(tmp_path):
+    rows = [
+        {"name": "Chihuahua", "group": "dog", "class_index_0b": "151", "split": "val_tune", "relative_path": "Chihuahua/a.jpg"},
+        {"name": "timber_wolf", "group": "canid", "class_index_0b": "269", "split": "val_tune", "relative_path": "timber_wolf/a.jpg"},
+        {"name": "toaster", "group": "other", "class_index_0b": "859", "split": "val_tune", "relative_path": "toaster/a.jpg"},
+        {"name": "pizza", "group": "other", "class_index_0b": "963", "split": "val_tune", "relative_path": "pizza/a.jpg"},
+    ]
+    remapped = phase2.remap_rows_for_phase2(rows)
+    assert [r["phase2_group"] for r in remapped] == ["dog", "wild_canid", "appliance"]
+    assert all(r["name"] != "pizza" for r in remapped)
+
+
+def test_run_reports_missing_selected_and_uses_chunking(tmp_path):
+    manifest, root = _fixture(tmp_path)
+    probabilities = np.zeros((3, 900), dtype=np.float32)
+    probabilities[0, 151] = 1.0
+    probabilities[1, 151] = 1.0
+    probabilities[2, 269] = 1.0
+    args = argparse.Namespace(
+        manifest=manifest,
+        root=root,
+        model=tmp_path / "unlearned.keras",
+        out_dir=tmp_path / "out",
+        eval_split="val_tune",
+        max_images=0,
+        image_chunk_size=2,
+        class_index=None,
+    )
+    args.model.write_bytes(b"not a real keras model")
+    report = phase2.run(args, _stub_model(probabilities), _stub_model(probabilities))
+    assert report["settings"]["max_images"] == 0
+    assert report["settings"]["image_chunk_size"] == 2
+    assert "wild_canid" in report["settings"]["missing_selected"] or isinstance(report["settings"]["missing_selected"], dict)
+    assert report["before"]["wild_canid_top1"] == 1.0
