@@ -35,6 +35,7 @@ artifacts/
 *.pt
 *.pth
 *.safetensors
+*.keras
 *.npz
 *.npy
 
