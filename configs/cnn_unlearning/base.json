@@ -1,0 +1,8 @@
+{
+  "seed": 2026,
+  "image_size": 64,
+  "optimizer": "adam",
+  "learning_rate": 0.001,
+  "batch_size": 32,
+  "step_budget": 8000
+}
