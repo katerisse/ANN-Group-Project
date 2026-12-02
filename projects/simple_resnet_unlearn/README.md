@@ -43,12 +43,16 @@ python projects/simple_resnet_unlearn/unlearn.py \
   --root "$HOME/Documents/imagenet" \
   --out-dir results/simple_resnet_unlearn_full \
   --trainable all --lambda-retain 1.0 \
-  --steps 200 --batch-size 16 --lr 1e-5 --seed 0 \
-  --max-images 0 --image-chunk-size 128 --eval-split val_tune
+  --steps 200 --batch-size 16 --lr 1e-4 --seed 0 \
+  --max-images 0 --image-chunk-size 32 --eval-split val_tune
 ```
 
-Start on `val_tune` and record any setting change. Run `val_test` once after
-settings are frozen. A Colab GPU is recommended for full-backbone runs.
+These are the frozen settings from the demonstrated #82 run. The first attempt
+at `lr=1e-5` was too weak on `val_tune` (dog exact 0.8816 -> 0.8368), so `lr`
+was changed to `1e-4` on `val_tune` only; `image-chunk-size 32` avoids T4 GPU
+OOM during evaluation. Start on `val_tune` and record any setting change. Run
+`val_test` once after settings are frozen. A Colab GPU is recommended for
+full-backbone runs.
 
 Outputs under `--out-dir`:
 
