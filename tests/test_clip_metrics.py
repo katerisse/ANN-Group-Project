@@ -3,6 +3,7 @@ import pytest
 
 from clip_unlearning.metrics import (
     binary_balanced_accuracy,
+    binary_correctness,
     bootstrap_ci,
     cosine_drift,
     effective_rank,
@@ -31,6 +32,14 @@ def test_classification_metrics() -> None:
 
     assert topk_accuracy(np.array([0, 1]), np.array([[0.9, 0.1], [0.2, 0.8]]), (1, 2)) == {1: 1.0, 2: 1.0}
     assert macro_f1(np.array([0, 0, 1, 1]), np.array([0, 0, 1, 1])) == 1.0
+
+
+def test_binary_correctness_matches_thresholded_predictions() -> None:
+    labels = np.array([0, 0, 1, 1])
+    scores = np.array([-1.0, 0.5, -0.5, 2.0])
+
+    assert binary_correctness(labels, scores).tolist() == [1.0, 0.0, 0.0, 1.0]
+    assert binary_correctness(labels, scores, threshold=1.0).tolist() == [1.0, 1.0, 0.0, 1.0]
 
 
 def test_topk_accuracy_maps_scores_through_class_labels() -> None:

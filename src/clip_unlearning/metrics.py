@@ -30,6 +30,17 @@ def tpr_at_fpr(labels: np.ndarray, scores: np.ndarray, max_fpr: float = 0.01) ->
     return float(np.interp(max_fpr, fpr, tpr))
 
 
+def binary_correctness(
+    labels: np.ndarray,
+    scores: np.ndarray,
+    threshold: float = 0.0,
+) -> np.ndarray:
+    """Per-row correctness indicators for a thresholded binary score."""
+    y = np.asarray(labels).astype(int)
+    predictions = (np.asarray(scores) >= threshold).astype(int)
+    return (predictions == y).astype(np.float64)
+
+
 def _topk_predictions(
     scores: np.ndarray,
     *,

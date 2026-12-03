@@ -112,6 +112,11 @@ def aggregate_frames(
             "aggregate_ci_scope": "seed",
             "lower_is_better": bool(lower_values[0]),
         }
+        if "n" in group.columns:
+            sizes = group["n"].to_numpy(dtype=np.float64)
+            sizes = sizes[np.isfinite(sizes)]
+            row["n_min"] = int(sizes.min()) if sizes.size else 0
+            row["n_max"] = int(sizes.max()) if sizes.size else 0
         for column in available_columns:
             values = group[column].to_numpy(dtype=np.float64)
             finite = values[np.isfinite(values)]
