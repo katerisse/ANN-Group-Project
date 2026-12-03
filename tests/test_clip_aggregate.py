@@ -21,11 +21,13 @@ def _row(
     unlearned: float = 0.6,
     delta_std: float = 0.01,
     lower_is_better: bool = False,
+    n: int = 10,
 ) -> dict[str, object]:
     return {
         "metric": metric,
         "seed": seed,
         "ci_scope": ci_scope,
+        "n": n,
         "baseline": baseline,
         "baseline_ci_low": baseline - 0.05,
         "baseline_ci_high": baseline + 0.05,
@@ -57,6 +59,19 @@ def test_aggregate_uses_unique_seeds_and_preserves_scope() -> None:
     assert by_metric.loc["effective_rank", "ci_scope"] == "seed"
     assert by_metric.loc["metric_a", "baseline_mean"] == pytest.approx(0.8)
     assert by_metric.loc["metric_a", "baseline_std"] == pytest.approx(0.0)
+    assert by_metric.loc["metric_a", "n_min"] == 10
+    assert by_metric.loc["metric_a", "n_max"] == 10
+
+
+def test_aggregate_reports_group_sample_size_bounds() -> None:
+    frames = [
+        pd.DataFrame([_row("metric_a", 1, n=5)]),
+        pd.DataFrame([_row("metric_a", 2, n=7)]),
+    ]
+    row = aggregate.aggregate_frames(frames, bootstrap_samples=100).iloc[0]
+
+    assert row["n_min"] == 5
+    assert row["n_max"] == 7
 
 
 def test_aggregate_rejects_duplicate_or_single_seeds() -> None:

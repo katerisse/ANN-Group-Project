@@ -11,6 +11,7 @@ import numpy as np
 from .config import BaseConfig
 from .metrics import (
     binary_balanced_accuracy,
+    binary_correctness,
     effective_rank,
     knn_binary_correctness,
     macro_f1,
@@ -26,6 +27,7 @@ from .probes import ProbeBundle, binary_scores, fit_binary_probe, fit_retain_pro
 
 ALLOWED_SPLITS = frozenset({"forget_train", "retain_train", "relearn", "tune", "test"})
 ALLOWED_GROUPS = frozenset({"dog", "canid", "other"})
+GROUP_ORDER = ("dog", "canid", "other")
 REQUIRED_SPLITS = ("tune", "test")
 
 
@@ -106,6 +108,21 @@ def validate_eval_context(ctx: EvalContext) -> None:
             raise ValueError(
                 f"Class {int(label)} is assigned to multiple groups: {sorted(class_groups)}"
             )
+
+
+def group_test_sample_sizes(splits: np.ndarray, groups: np.ndarray) -> dict[str, int]:
+    """Return the number of held-out test rows for each ontology group."""
+    split_array = np.asarray(splits).astype(str)
+    group_array = np.asarray(groups).astype(str)
+    if split_array.ndim != 1 or group_array.ndim != 1:
+        raise ValueError("splits and groups must be 1-D arrays")
+    if len(split_array) != len(group_array):
+        raise ValueError("splits and groups must have the same length")
+    test = split_array == "test"
+    return {
+        group: int(np.sum(test & (group_array == group)))
+        for group in GROUP_ORDER
+    }
 
 
 def _scalar(value: float | int | None) -> float:
@@ -283,6 +300,7 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
     splits, groups, labels = ctx.splits, ctx.groups, ctx.class_idx
     tune = splits == "tune"
     test = splits == "test"
+    test_groups = groups[test]
     test_dog = test & (groups == "dog")
     test_retain = test & (groups != "dog")
     retain_tune = tune & (groups != "dog")
@@ -368,6 +386,29 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
         **common,
     )
 
+    for group in GROUP_ORDER:
+        group_mask = test_groups == group
+        if not group_mask.any():
+            _add_sample_row(
+                rows,
+                f"fresh_dog_probe_accuracy_{group}",
+                None,
+                None,
+                lower_is_better=group == "dog",
+                **common,
+            )
+            continue
+        _add_sample_row(
+            rows,
+            f"fresh_dog_probe_accuracy_{group}",
+            binary_correctness(dog_y[group_mask], fresh_base_scores[group_mask]),
+            binary_correctness(dog_y[group_mask], fresh_new_scores[group_mask]),
+            # Dog rows are sensitivity: lower is better after unlearning.
+            # Canid/other rows are specificity: higher is better (no spillover).
+            lower_is_better=group == "dog",
+            **common,
+        )
+
     gallery = tune
     gallery_y = (groups[gallery] == "dog").astype(int)
     knn_base = knn_binary_correctness(
@@ -408,6 +449,16 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
             lower_is_better=key == "dog_probability",
             **common,
         )
+        for group in GROUP_ORDER:
+            group_mask = test_groups == group
+            _add_sample_row(
+                rows,
+                f"zero_shot_{key}_mean_{group}",
+                zs_base[key][group_mask] if group_mask.any() else None,
+                zs_new[key][group_mask] if group_mask.any() else None,
+                lower_is_better=key == "dog_probability",
+                **common,
+            )
 
     if retain_tune.sum() >= 2 and test_retain.sum() >= 2:
         baseline_retain = fit_retain_probe(baseline[retain_tune], labels[retain_tune], seed=ctx.seed)
@@ -438,6 +489,38 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
             **common,
         )
 
+        retain_groups = groups[test_retain]
+        for group in ("canid", "other"):
+            group_mask = retain_groups == group
+            if not group_mask.any():
+                _add_sample_row(
+                    rows,
+                    f"retain_top1_accuracy_{group}",
+                    None,
+                    None,
+                    lower_is_better=False,
+                    **common,
+                )
+                continue
+            _add_sample_row(
+                rows,
+                f"retain_top1_accuracy_{group}",
+                topk_hits(
+                    retain_y[group_mask],
+                    base_scores[group_mask],
+                    1,
+                    classes=baseline_retain.classes_,
+                ),
+                topk_hits(
+                    retain_y[group_mask],
+                    new_scores[group_mask],
+                    1,
+                    classes=fresh_retain.classes_,
+                ),
+                lower_is_better=False,
+                **common,
+            )
+
     ret_base = retrieval_hits(
         baseline[test],
         labels[test],
@@ -462,10 +545,58 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
             **common,
         )
 
+    for group in GROUP_ORDER:
+        query_mask = test & (groups == group)
+        gallery_mask = tune & (groups == group)
+        if not query_mask.any() or not gallery_mask.any():
+            for k in ctx.config.eval.retrieval_ks:
+                _add_sample_row(
+                    rows,
+                    f"retrieval_R{k}_{group}",
+                    None,
+                    None,
+                    lower_is_better=False,
+                    **common,
+                )
+            continue
+        group_base = retrieval_hits(
+            baseline[query_mask],
+            labels[query_mask],
+            baseline[gallery_mask],
+            labels[gallery_mask],
+            ks=ctx.config.eval.retrieval_ks,
+        )
+        group_new = retrieval_hits(
+            unlearned[query_mask],
+            labels[query_mask],
+            unlearned[gallery_mask],
+            labels[gallery_mask],
+            ks=ctx.config.eval.retrieval_ks,
+        )
+        for k in ctx.config.eval.retrieval_ks:
+            _add_sample_row(
+                rows,
+                f"retrieval_R{k}_{group}",
+                group_base[k],
+                group_new[k],
+                lower_is_better=False,
+                **common,
+            )
+
     dog_drift = _per_image_cosine_distance(baseline[test_dog], unlearned[test_dog])
     retain_drift = _per_image_cosine_distance(baseline[test_retain], unlearned[test_retain])
     _add_sample_row(rows, "embedding_drift_dog", None, dog_drift, lower_is_better=False, **common)
     _add_sample_row(rows, "embedding_drift_retain", None, retain_drift, lower_is_better=True, **common)
+    for group in ("canid", "other"):
+        group_mask = test & (groups == group)
+        _add_sample_row(
+            rows,
+            f"embedding_drift_{group}",
+            None,
+            _per_image_cosine_distance(baseline[group_mask], unlearned[group_mask]),
+            lower_is_better=True,
+            **common,
+        )
     _add_sample_row(
         rows,
         "cosine_drift_dog_check",
