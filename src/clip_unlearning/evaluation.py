@@ -127,8 +127,18 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
     if retain_tune.sum() >= 2 and test_retain.sum() >= 2:
         baseline_retain = fit_retain_probe(baseline[retain_tune], labels[retain_tune], seed=ctx.seed)
         fresh_retain = fit_retain_probe(unlearned[retain_tune], labels[retain_tune], seed=ctx.seed)
-        topk_base = topk_accuracy(labels[test_retain], baseline_retain.decision_function(baseline[test_retain]), ctx.config.eval.retrieval_ks)
-        topk_new = topk_accuracy(labels[test_retain], fresh_retain.decision_function(unlearned[test_retain]), ctx.config.eval.retrieval_ks)
+        topk_base = topk_accuracy(
+            labels[test_retain],
+            baseline_retain.decision_function(baseline[test_retain]),
+            ctx.config.eval.retrieval_ks,
+            classes=baseline_retain.classes_,
+        )
+        topk_new = topk_accuracy(
+            labels[test_retain],
+            fresh_retain.decision_function(unlearned[test_retain]),
+            ctx.config.eval.retrieval_ks,
+            classes=fresh_retain.classes_,
+        )
         for k, value_base in topk_base.items():
             _add_summary_row(rows, f"retain_top{k}_fresh_probe", value_base, topk_new[k], lower_is_better=False, **common)
         _add_summary_row(rows, "retain_macro_f1_fresh_probe", macro_f1(labels[test_retain], baseline_retain.predict(baseline[test_retain])), macro_f1(labels[test_retain], fresh_retain.predict(unlearned[test_retain])), lower_is_better=False, **common)
@@ -139,7 +149,7 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
         _add_summary_row(rows, f"retrieval_R{k}", ret_base[k], ret_new[k], lower_is_better=False, **common)
 
     _add_summary_row(rows, "embedding_drift_dog", math.nan, _per_image_cosine_distance(baseline[test_dog], unlearned[test_dog]), lower_is_better=False, **common)
-    _add_summary_row(rows, "embedding_drift_retain", math.nan, _per_image_cosine_distance(baseline[test_retain], unlearned[test_retain]), lower_is_better=False, **common)
+    _add_summary_row(rows, "embedding_drift_retain", math.nan, _per_image_cosine_distance(baseline[test_retain], unlearned[test_retain]), lower_is_better=True, **common)
     _add_summary_row(rows, "cosine_drift_dog_check", math.nan, cosine_drift(baseline[test_dog], unlearned[test_dog]), lower_is_better=False, **common)
     _add_summary_row(rows, "effective_rank_test", effective_rank(baseline[test]), effective_rank(unlearned[test]), lower_is_better=False, **common)
     return rows
