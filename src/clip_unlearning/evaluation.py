@@ -4,24 +4,29 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Callable
 
 import numpy as np
 
 from .config import BaseConfig
 from .metrics import (
     binary_balanced_accuracy,
-    cosine_drift,
     effective_rank,
-    knn_binary_accuracy,
+    knn_binary_correctness,
     macro_f1,
-    retrieval_recall,
+    paired_bootstrap,
+    retrieval_hits,
     roc_auc,
     summarize,
-    topk_accuracy,
+    topk_hits,
     tpr_at_fpr,
-    zero_shot_dog_metrics,
+    zero_shot_dog_scores,
 )
 from .probes import ProbeBundle, binary_scores, fit_binary_probe, fit_retain_probe
+
+ALLOWED_SPLITS = frozenset({"forget_train", "retain_train", "relearn", "tune", "test"})
+ALLOWED_GROUPS = frozenset({"dog", "canid", "other"})
+REQUIRED_SPLITS = ("tune", "test")
 
 
 @dataclass(frozen=True)
@@ -38,47 +43,229 @@ class EvalContext:
     config: BaseConfig
     seed: int
     n_boot: int
+    relative_paths: np.ndarray | None = None
 
 
-def _add_summary_row(
+def validate_eval_context(ctx: EvalContext) -> None:
+    """Fail closed on misaligned arrays, duplicate paths, or missing splits."""
+    arrays = {
+        "baseline": np.asarray(ctx.baseline),
+        "unlearned": np.asarray(ctx.unlearned),
+        "splits": np.asarray(ctx.splits),
+        "groups": np.asarray(ctx.groups),
+        "class_idx": np.asarray(ctx.class_idx),
+    }
+    if arrays["baseline"].ndim != 2 or arrays["unlearned"].ndim != 2:
+        raise ValueError("baseline and unlearned embeddings must be 2-D")
+    if arrays["baseline"].shape != arrays["unlearned"].shape:
+        raise ValueError(
+            "baseline and unlearned embedding shapes differ: "
+            f"{arrays['baseline'].shape} vs {arrays['unlearned'].shape}"
+        )
+    lengths = {name: len(values) for name, values in arrays.items()}
+    if len(set(lengths.values())) != 1:
+        raise ValueError(f"Evaluation arrays have inconsistent lengths: {lengths}")
+    n_rows = lengths["baseline"]
+    if n_rows == 0:
+        raise ValueError("Evaluation arrays are empty")
+    if not np.isfinite(arrays["baseline"]).all() or not np.isfinite(arrays["unlearned"]).all():
+        raise ValueError("Evaluation embeddings contain non-finite values")
+
+    if ctx.relative_paths is not None:
+        paths = np.asarray(ctx.relative_paths).astype(str)
+        if paths.ndim != 1 or len(paths) != n_rows:
+            raise ValueError("relative_paths must be a 1-D array matching evaluation rows")
+        if len(set(paths)) != len(paths):
+            raise ValueError("relative_paths contains duplicate evaluation rows")
+
+    splits = arrays["splits"].astype(str)
+    groups = arrays["groups"].astype(str)
+    labels = arrays["class_idx"]
+    unknown_splits = sorted(set(splits) - ALLOWED_SPLITS)
+    if unknown_splits:
+        raise ValueError(f"Unknown evaluation splits: {unknown_splits}")
+    unknown_groups = sorted(set(groups) - ALLOWED_GROUPS)
+    if unknown_groups:
+        raise ValueError(f"Unknown evaluation groups: {unknown_groups}")
+    if np.any(labels < 0):
+        raise ValueError("class_idx must be non-negative")
+
+    for split in REQUIRED_SPLITS:
+        if not np.any(splits == split):
+            raise ValueError(f"Evaluation requires a populated {split!r} split")
+    for split in REQUIRED_SPLITS:
+        mask = splits == split
+        if not np.any(mask & (groups == "dog")):
+            raise ValueError(f"Evaluation requires dog rows in the {split!r} split")
+        if not np.any(mask & (groups != "dog")):
+            raise ValueError(f"Evaluation requires retain rows in the {split!r} split")
+
+    for label in np.unique(labels):
+        class_groups = set(groups[labels == label])
+        if len(class_groups) != 1:
+            raise ValueError(
+                f"Class {int(label)} is assigned to multiple groups: {sorted(class_groups)}"
+            )
+
+
+def _scalar(value: float | int | None) -> float:
+    if value is None:
+        return math.nan
+    result = float(value)
+    return result if math.isfinite(result) else math.nan
+
+
+def _new_row(
+    metric: str,
+    *,
+    seed: int,
+    ci_scope: str,
+    lower_is_better: bool,
+) -> dict[str, object]:
+    return {
+        "metric": metric,
+        "seed": int(seed),
+        "ci_scope": ci_scope,
+        "baseline": math.nan,
+        "baseline_ci_low": math.nan,
+        "baseline_ci_high": math.nan,
+        "unlearned": math.nan,
+        "unlearned_ci_low": math.nan,
+        "unlearned_ci_high": math.nan,
+        "delta": math.nan,
+        "delta_std": math.nan,
+        "delta_ci_low": math.nan,
+        "delta_ci_high": math.nan,
+        "n": 0,
+        "lower_is_better": lower_is_better,
+    }
+
+
+def _add_sample_row(
     rows: list[dict[str, object]],
     metric: str,
-    baseline: np.ndarray | float | None,
-    unlearned: np.ndarray | float | None,
+    baseline: np.ndarray | None,
+    unlearned: np.ndarray | None,
     *,
     n_boot: int,
     alpha: float,
     seed: int,
     lower_is_better: bool,
 ) -> None:
-    base = None if baseline is None else np.asarray(baseline, dtype=np.float64)
-    new = None if unlearned is None else np.asarray(unlearned, dtype=np.float64)
-    base_summary = summarize(base, n_samples=n_boot, alpha=alpha, seed=seed) if base is not None and base.ndim == 1 else None
-    new_summary = summarize(new, n_samples=n_boot, alpha=alpha, seed=seed) if new is not None and new.ndim == 1 else None
-    if base is not None and new is not None:
-        delta = np.asarray(new - base, dtype=np.float64).reshape(-1)
-    elif new is not None:
-        delta = np.asarray(new, dtype=np.float64).reshape(-1)
+    """Add a row from paired per-test-row values."""
+    row = _new_row(metric, seed=seed, ci_scope="sample", lower_is_better=lower_is_better)
+    new = np.asarray(unlearned, dtype=np.float64).reshape(-1) if unlearned is not None else None
+    base = np.asarray(baseline, dtype=np.float64).reshape(-1) if baseline is not None else None
+    if new is None:
+        rows.append(row)
+        return
+
+    if base is not None:
+        summary = paired_bootstrap(base, new, n_samples=n_boot, alpha=alpha, seed=seed)
+        row.update(
+            {
+                "baseline": summary["baseline_mean"],
+                "baseline_ci_low": summary["baseline_ci_low"],
+                "baseline_ci_high": summary["baseline_ci_high"],
+                "unlearned": summary["unlearned_mean"],
+                "unlearned_ci_low": summary["unlearned_ci_low"],
+                "unlearned_ci_high": summary["unlearned_ci_high"],
+                "delta": summary["delta_mean"],
+                "delta_std": summary["delta_std"],
+                "delta_ci_low": summary["delta_ci_low"],
+                "delta_ci_high": summary["delta_ci_high"],
+                "n": summary["n"],
+            }
+        )
     else:
-        delta = np.asarray([], dtype=np.float64)
-    delta_summary = summarize(delta, n_samples=n_boot, alpha=alpha, seed=seed) if len(delta) else None
-    rows.append(
-        {
-            "metric": metric,
-            "baseline": float(np.mean(base)) if base is not None else math.nan,
-            "baseline_ci_low": base_summary["ci_low"] if base_summary else math.nan,
-            "baseline_ci_high": base_summary["ci_high"] if base_summary else math.nan,
-            "unlearned": float(np.mean(new)) if new is not None else math.nan,
-            "unlearned_ci_low": new_summary["ci_low"] if new_summary else math.nan,
-            "unlearned_ci_high": new_summary["ci_high"] if new_summary else math.nan,
-            "delta": delta_summary["mean"] if delta_summary else math.nan,
-            "delta_std": delta_summary["std"] if delta_summary else math.nan,
-            "delta_ci_low": delta_summary["ci_low"] if delta_summary else math.nan,
-            "delta_ci_high": delta_summary["ci_high"] if delta_summary else math.nan,
-            "n": delta_summary["n"] if delta_summary else 0,
-            "lower_is_better": lower_is_better,
-        }
-    )
+        summary = summarize(new, n_samples=n_boot, alpha=alpha, seed=seed)
+        row.update(
+            {
+                "unlearned": summary["mean"],
+                "unlearned_ci_low": summary["ci_low"],
+                "unlearned_ci_high": summary["ci_high"],
+                "delta": summary["mean"],
+                "delta_std": summary["std"],
+                "delta_ci_low": summary["ci_low"],
+                "delta_ci_high": summary["ci_high"],
+                "n": summary["n"],
+            }
+        )
+    rows.append(row)
+
+
+def _add_metric_row(
+    rows: list[dict[str, object]],
+    metric: str,
+    n_rows: int,
+    compute: Callable[[np.ndarray], tuple[float, float]],
+    *,
+    n_boot: int,
+    alpha: float,
+    seed: int,
+    lower_is_better: bool,
+) -> None:
+    """Add a row whose metric must be recomputed on resampled rows.
+
+    The same resampled row indices are passed to the baseline and unlearned
+    calculation. Models and probes are fixed; only evaluation rows change.
+    """
+    row = _new_row(metric, seed=seed, ci_scope="sample", lower_is_better=lower_is_better)
+    if n_rows < 1:
+        rows.append(row)
+        return
+
+    full_indices = np.arange(n_rows)
+    base_point, new_point = compute(full_indices)
+    row["baseline"] = _scalar(base_point)
+    row["unlearned"] = _scalar(new_point)
+    row["delta"] = _scalar(new_point - base_point) if np.isfinite(base_point) and np.isfinite(new_point) else math.nan
+    row["n"] = int(n_rows)
+    if n_rows < 2:
+        rows.append(row)
+        return
+
+    rng = np.random.default_rng(seed)
+    base_samples: list[float] = []
+    new_samples: list[float] = []
+    delta_samples: list[float] = []
+    for _ in range(int(n_boot)):
+        indices = rng.integers(0, n_rows, size=n_rows)
+        base_value, new_value = compute(indices)
+        if np.isfinite(base_value) and np.isfinite(new_value):
+            base_samples.append(float(base_value))
+            new_samples.append(float(new_value))
+            delta_samples.append(float(new_value) - float(base_value))
+    if len(delta_samples) >= 2:
+        row["baseline_ci_low"] = float(np.quantile(base_samples, alpha / 2))
+        row["baseline_ci_high"] = float(np.quantile(base_samples, 1 - alpha / 2))
+        row["unlearned_ci_low"] = float(np.quantile(new_samples, alpha / 2))
+        row["unlearned_ci_high"] = float(np.quantile(new_samples, 1 - alpha / 2))
+        row["delta_std"] = float(np.std(delta_samples, ddof=1))
+        row["delta_ci_low"] = float(np.quantile(delta_samples, alpha / 2))
+        row["delta_ci_high"] = float(np.quantile(delta_samples, 1 - alpha / 2))
+    rows.append(row)
+
+
+def _add_scalar_row(
+    rows: list[dict[str, object]],
+    metric: str,
+    baseline: float | None,
+    unlearned: float | None,
+    *,
+    ci_scope: str,
+    seed: int,
+    lower_is_better: bool,
+) -> None:
+    """Add a scalar or seed-level row without inventing a sample-level CI."""
+    row = _new_row(metric, seed=seed, ci_scope=ci_scope, lower_is_better=lower_is_better)
+    base = _scalar(baseline)
+    new = _scalar(unlearned)
+    row["baseline"] = base
+    row["unlearned"] = new
+    if math.isfinite(base) and math.isfinite(new):
+        row["delta"] = new - base
+    rows.append(row)
 
 
 def _per_image_cosine_distance(baseline: np.ndarray, unlearned: np.ndarray) -> np.ndarray:
@@ -91,6 +278,7 @@ def _per_image_cosine_distance(baseline: np.ndarray, unlearned: np.ndarray) -> n
 
 def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
     """Compute all metric rows for one baseline/unlearned pair."""
+    validate_eval_context(ctx)
     baseline, unlearned = ctx.baseline, ctx.unlearned
     splits, groups, labels = ctx.splits, ctx.groups, ctx.class_idx
     tune = splits == "tune"
@@ -105,51 +293,194 @@ def compute_evaluation_rows(ctx: EvalContext) -> list[dict[str, object]]:
 
     frozen_base = binary_scores(ctx.probes.dog, baseline[dog_test])
     frozen_new = binary_scores(ctx.probes.dog, unlearned[dog_test])
-    _add_summary_row(rows, "frozen_dog_probe_auc", roc_auc(dog_y, frozen_base), roc_auc(dog_y, frozen_new), lower_is_better=True, **common)
-    _add_summary_row(rows, "frozen_dog_probe_balanced_accuracy", binary_balanced_accuracy(dog_y, frozen_base), binary_balanced_accuracy(dog_y, frozen_new), lower_is_better=True, **common)
-    _add_summary_row(rows, "frozen_dog_probe_tpr_at_fpr_1pct", tpr_at_fpr(dog_y, frozen_base, ctx.config.eval.tpr_at_fpr), tpr_at_fpr(dog_y, frozen_new, ctx.config.eval.tpr_at_fpr), lower_is_better=True, **common)
-    _add_summary_row(rows, "frozen_dog_probe_score_margin", np.where(dog_y == 1, frozen_base, -frozen_base), np.where(dog_y == 1, frozen_new, -frozen_new), lower_is_better=True, **common)
+    n_dog_test = int(dog_test.sum())
+    _add_metric_row(
+        rows,
+        "frozen_dog_probe_auc",
+        n_dog_test,
+        lambda idx: (roc_auc(dog_y[idx], frozen_base[idx]), roc_auc(dog_y[idx], frozen_new[idx])),
+        lower_is_better=True,
+        **common,
+    )
+    _add_metric_row(
+        rows,
+        "frozen_dog_probe_balanced_accuracy",
+        n_dog_test,
+        lambda idx: (
+            binary_balanced_accuracy(dog_y[idx], frozen_base[idx]),
+            binary_balanced_accuracy(dog_y[idx], frozen_new[idx]),
+        ),
+        lower_is_better=True,
+        **common,
+    )
+    _add_metric_row(
+        rows,
+        "frozen_dog_probe_tpr_at_fpr_1pct",
+        n_dog_test,
+        lambda idx: (
+            tpr_at_fpr(dog_y[idx], frozen_base[idx], ctx.config.eval.tpr_at_fpr),
+            tpr_at_fpr(dog_y[idx], frozen_new[idx], ctx.config.eval.tpr_at_fpr),
+        ),
+        lower_is_better=True,
+        **common,
+    )
+    _add_sample_row(
+        rows,
+        "frozen_dog_probe_score_margin",
+        np.where(dog_y == 1, frozen_base, -frozen_base),
+        np.where(dog_y == 1, frozen_new, -frozen_new),
+        lower_is_better=True,
+        **common,
+    )
 
     fresh_dog = fit_binary_probe(unlearned[tune], (groups[tune] == "dog").astype(int), seed=ctx.seed)
     fresh_base_dog = fit_binary_probe(baseline[tune], (groups[tune] == "dog").astype(int), seed=ctx.seed)
-    _add_summary_row(rows, "fresh_dog_probe_auc", roc_auc(dog_y, binary_scores(fresh_base_dog, baseline[dog_test])), roc_auc(dog_y, binary_scores(fresh_dog, unlearned[dog_test])), lower_is_better=True, **common)
-    _add_summary_row(rows, "fresh_dog_probe_balanced_accuracy", binary_balanced_accuracy(dog_y, binary_scores(fresh_base_dog, baseline[dog_test])), binary_balanced_accuracy(dog_y, binary_scores(fresh_dog, unlearned[dog_test])), lower_is_better=True, **common)
+    fresh_base_scores = binary_scores(fresh_base_dog, baseline[dog_test])
+    fresh_new_scores = binary_scores(fresh_dog, unlearned[dog_test])
+    _add_metric_row(
+        rows,
+        "fresh_dog_probe_auc",
+        n_dog_test,
+        lambda idx: (roc_auc(dog_y[idx], fresh_base_scores[idx]), roc_auc(dog_y[idx], fresh_new_scores[idx])),
+        lower_is_better=True,
+        **common,
+    )
+    _add_metric_row(
+        rows,
+        "fresh_dog_probe_balanced_accuracy",
+        n_dog_test,
+        lambda idx: (
+            binary_balanced_accuracy(dog_y[idx], fresh_base_scores[idx]),
+            binary_balanced_accuracy(dog_y[idx], fresh_new_scores[idx]),
+        ),
+        lower_is_better=True,
+        **common,
+    )
+    _add_metric_row(
+        rows,
+        "fresh_dog_probe_tpr_at_fpr_1pct",
+        n_dog_test,
+        lambda idx: (
+            tpr_at_fpr(dog_y[idx], fresh_base_scores[idx], ctx.config.eval.tpr_at_fpr),
+            tpr_at_fpr(dog_y[idx], fresh_new_scores[idx], ctx.config.eval.tpr_at_fpr),
+        ),
+        lower_is_better=True,
+        **common,
+    )
 
     gallery = tune
     gallery_y = (groups[gallery] == "dog").astype(int)
-    _add_summary_row(rows, f"knn_dog_vs_retain_k{ctx.config.eval.knn_k}", knn_binary_accuracy(baseline[dog_test], dog_y, baseline[gallery], gallery_y, k=ctx.config.eval.knn_k), knn_binary_accuracy(unlearned[dog_test], dog_y, unlearned[gallery], gallery_y, k=ctx.config.eval.knn_k), lower_is_better=True, **common)
+    knn_base = knn_binary_correctness(
+        baseline[dog_test],
+        dog_y,
+        baseline[gallery],
+        gallery_y,
+        k=ctx.config.eval.knn_k,
+    )
+    knn_new = knn_binary_correctness(
+        unlearned[dog_test],
+        dog_y,
+        unlearned[gallery],
+        gallery_y,
+        k=ctx.config.eval.knn_k,
+    )
+    _add_sample_row(
+        rows,
+        f"knn_dog_vs_retain_k{ctx.config.eval.knn_k}",
+        knn_base,
+        knn_new,
+        lower_is_better=True,
+        **common,
+    )
 
-    zs_base = zero_shot_dog_metrics(baseline[dog_test], ctx.dog_text, ctx.other_text, logit_scale=ctx.logit_scale)
-    zs_new = zero_shot_dog_metrics(unlearned[dog_test], ctx.dog_text, ctx.other_text, logit_scale=ctx.logit_scale)
-    for key in ("dog_probability_mean", "dog_rank_mean"):
-        _add_summary_row(rows, f"zero_shot_{key}", zs_base[key], zs_new[key], lower_is_better=key == "dog_probability_mean", **common)
+    zs_base = zero_shot_dog_scores(
+        baseline[dog_test], ctx.dog_text, ctx.other_text, logit_scale=ctx.logit_scale
+    )
+    zs_new = zero_shot_dog_scores(
+        unlearned[dog_test], ctx.dog_text, ctx.other_text, logit_scale=ctx.logit_scale
+    )
+    for key in ("dog_probability", "dog_rank"):
+        _add_sample_row(
+            rows,
+            f"zero_shot_{key}_mean",
+            zs_base[key],
+            zs_new[key],
+            lower_is_better=key == "dog_probability",
+            **common,
+        )
 
     if retain_tune.sum() >= 2 and test_retain.sum() >= 2:
         baseline_retain = fit_retain_probe(baseline[retain_tune], labels[retain_tune], seed=ctx.seed)
         fresh_retain = fit_retain_probe(unlearned[retain_tune], labels[retain_tune], seed=ctx.seed)
-        topk_base = topk_accuracy(
-            labels[test_retain],
-            baseline_retain.decision_function(baseline[test_retain]),
-            ctx.config.eval.retrieval_ks,
-            classes=baseline_retain.classes_,
+        base_scores = baseline_retain.decision_function(baseline[test_retain])
+        new_scores = fresh_retain.decision_function(unlearned[test_retain])
+        retain_y = labels[test_retain]
+        for k in ctx.config.eval.retrieval_ks:
+            _add_sample_row(
+                rows,
+                f"retain_top{k}_fresh_probe",
+                topk_hits(retain_y, base_scores, k, classes=baseline_retain.classes_),
+                topk_hits(retain_y, new_scores, k, classes=fresh_retain.classes_),
+                lower_is_better=False,
+                **common,
+            )
+        base_predictions = baseline_retain.predict(baseline[test_retain])
+        new_predictions = fresh_retain.predict(unlearned[test_retain])
+        _add_metric_row(
+            rows,
+            "retain_macro_f1_fresh_probe",
+            int(test_retain.sum()),
+            lambda idx: (
+                macro_f1(retain_y[idx], base_predictions[idx]),
+                macro_f1(retain_y[idx], new_predictions[idx]),
+            ),
+            lower_is_better=False,
+            **common,
         )
-        topk_new = topk_accuracy(
-            labels[test_retain],
-            fresh_retain.decision_function(unlearned[test_retain]),
-            ctx.config.eval.retrieval_ks,
-            classes=fresh_retain.classes_,
-        )
-        for k, value_base in topk_base.items():
-            _add_summary_row(rows, f"retain_top{k}_fresh_probe", value_base, topk_new[k], lower_is_better=False, **common)
-        _add_summary_row(rows, "retain_macro_f1_fresh_probe", macro_f1(labels[test_retain], baseline_retain.predict(baseline[test_retain])), macro_f1(labels[test_retain], fresh_retain.predict(unlearned[test_retain])), lower_is_better=False, **common)
 
-    ret_base = retrieval_recall(baseline[test], labels[test], baseline[tune], labels[tune], ks=ctx.config.eval.retrieval_ks)
-    ret_new = retrieval_recall(unlearned[test], labels[test], unlearned[tune], labels[tune], ks=ctx.config.eval.retrieval_ks)
+    ret_base = retrieval_hits(
+        baseline[test],
+        labels[test],
+        baseline[tune],
+        labels[tune],
+        ks=ctx.config.eval.retrieval_ks,
+    )
+    ret_new = retrieval_hits(
+        unlearned[test],
+        labels[test],
+        unlearned[tune],
+        labels[tune],
+        ks=ctx.config.eval.retrieval_ks,
+    )
     for k in ctx.config.eval.retrieval_ks:
-        _add_summary_row(rows, f"retrieval_R{k}", ret_base[k], ret_new[k], lower_is_better=False, **common)
+        _add_sample_row(
+            rows,
+            f"retrieval_R{k}",
+            ret_base[k],
+            ret_new[k],
+            lower_is_better=False,
+            **common,
+        )
 
-    _add_summary_row(rows, "embedding_drift_dog", math.nan, _per_image_cosine_distance(baseline[test_dog], unlearned[test_dog]), lower_is_better=False, **common)
-    _add_summary_row(rows, "embedding_drift_retain", math.nan, _per_image_cosine_distance(baseline[test_retain], unlearned[test_retain]), lower_is_better=True, **common)
-    _add_summary_row(rows, "cosine_drift_dog_check", math.nan, cosine_drift(baseline[test_dog], unlearned[test_dog]), lower_is_better=False, **common)
-    _add_summary_row(rows, "effective_rank_test", effective_rank(baseline[test]), effective_rank(unlearned[test]), lower_is_better=False, **common)
+    dog_drift = _per_image_cosine_distance(baseline[test_dog], unlearned[test_dog])
+    retain_drift = _per_image_cosine_distance(baseline[test_retain], unlearned[test_retain])
+    _add_sample_row(rows, "embedding_drift_dog", None, dog_drift, lower_is_better=False, **common)
+    _add_sample_row(rows, "embedding_drift_retain", None, retain_drift, lower_is_better=True, **common)
+    _add_sample_row(
+        rows,
+        "cosine_drift_dog_check",
+        None,
+        _per_image_cosine_distance(baseline[test_dog], unlearned[test_dog]),
+        lower_is_better=False,
+        **common,
+    )
+    _add_scalar_row(
+        rows,
+        "effective_rank_test",
+        effective_rank(baseline[test]),
+        effective_rank(unlearned[test]),
+        ci_scope="seed",
+        seed=ctx.seed,
+        lower_is_better=False,
+    )
     return rows
