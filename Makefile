@@ -34,4 +34,4 @@ ghost:
 	$(PYTHON) scripts/evaluate_clip.py --data-config $(DATA_CONFIG) --base-config $(BASE_CONFIG) --manifest data/manifests/ghost.csv --embeddings artifacts/embeddings/ghost.npz --checkpoint artifacts/checkpoints/ghost.pt --probes artifacts/checkpoints/ghost_probes.joblib --output results/tables/main_ghost.csv --random-init --bootstrap-samples 20
 
 clean:
-	rm -rf artifacts/embeddings artifacts/checkpoints results/tables/main_seed*.csv
+	rm -rf artifacts/embeddings artifacts/checkpoints results/tables/main_seed*.csv results/tables/*_resources.csv

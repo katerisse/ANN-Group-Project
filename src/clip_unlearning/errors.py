@@ -15,3 +15,7 @@ class DataError(ClipUnlearningError):
 
 class ManifestError(ClipUnlearningError):
     """Manifest sampling or audit failed."""
+
+
+class EvaluationError(ClipUnlearningError):
+    """Evaluation inputs or provenance are inconsistent."""
