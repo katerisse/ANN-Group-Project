@@ -1,0 +1,164 @@
+{
+  "bootstrap_samples": 1000,
+  "checkpoint": "artifacts/checkpoints/neggrad.pt",
+  "checkpoint_metadata": {
+    "config": {
+      "alpha": 1.0,
+      "batch_size": 64,
+      "lambda_anchor": 0.1,
+      "lambda_retain": 1.0,
+      "log_every": 25,
+      "lr": 0.0001,
+      "method": "neggrad_plus",
+      "steps": 200
+    },
+    "embeddings": "artifacts/embeddings/imagenet_seed42.npz",
+    "history": [
+      {
+        "grad_norm": 2.921751022338867,
+        "loss_anchor": 0.0,
+        "loss_dog": 0.024864304810762405,
+        "loss_retain": 3.6204960346221924,
+        "step": 0.0
+      },
+      {
+        "grad_norm": 2.688551664352417,
+        "loss_anchor": 3.259422010160051e-05,
+        "loss_dog": 0.025073958560824394,
+        "loss_retain": 3.8388137817382812,
+        "step": 25.0
+      },
+      {
+        "grad_norm": 2.638916015625,
+        "loss_anchor": 0.00012578864698298275,
+        "loss_dog": 0.021787062287330627,
+        "loss_retain": 3.7119646072387695,
+        "step": 50.0
+      },
+      {
+        "grad_norm": 2.9927563667297363,
+        "loss_anchor": 0.00028161954833194613,
+        "loss_dog": 0.03776801377534866,
+        "loss_retain": 3.603696584701538,
+        "step": 75.0
+      },
+      {
+        "grad_norm": 3.335115432739258,
+        "loss_anchor": 0.0005041059339419007,
+        "loss_dog": 0.06483480334281921,
+        "loss_retain": 3.4894628524780273,
+        "step": 100.0
+      },
+      {
+        "grad_norm": 2.8151450157165527,
+        "loss_anchor": 0.0007945908000692725,
+        "loss_dog": 0.031999919563531876,
+        "loss_retain": 3.5528271198272705,
+        "step": 125.0
+      },
+      {
+        "grad_norm": 2.7064571380615234,
+        "loss_anchor": 0.0011601047590374947,
+        "loss_dog": 0.020741242915391922,
+        "loss_retain": 3.665349245071411,
+        "step": 150.0
+      },
+      {
+        "grad_norm": 2.847867965698242,
+        "loss_anchor": 0.0015929702203720808,
+        "loss_dog": 0.028828710317611694,
+        "loss_retain": 3.5033226013183594,
+        "step": 175.0
+      },
+      {
+        "grad_norm": 3.085986375808716,
+        "loss_anchor": 0.0020727813243865967,
+        "loss_dog": 0.041770804673433304,
+        "loss_retain": 3.5327365398406982,
+        "step": 199.0
+      }
+    ],
+    "manifest": "data/manifests/imagenet_seed42.csv",
+    "method": "neggrad_plus",
+    "model": {
+      "checkpoint_sha256": null,
+      "device": "mps",
+      "embedding_dim": 512,
+      "init_seed": null,
+      "model_name": "ViT-B-16",
+      "open_clip_version": "4.2.2",
+      "pooled_dim": 768,
+      "pretrained": "laion2b_s34b_b88k",
+      "synset_validation": "TODO: validate sorted folder names against official synset mapping",
+      "torch_version": "2.15.0",
+      "trainable_parameters": [
+        "visual.proj"
+      ]
+    },
+    "runtime_seconds": 0.5463357920525596,
+    "seed": 42,
+    "text_state_sha256_after": "9ee36fd013cc31d0b692102df73bfb00ef6f956f9e1adb49b8f6cf4fccb9a6ff",
+    "text_state_sha256_before": "9ee36fd013cc31d0b692102df73bfb00ef6f956f9e1adb49b8f6cf4fccb9a6ff",
+    "train_indices": {
+      "dog": 8850,
+      "retain": 66150
+    },
+    "trainable_parameters": [
+      "visual.proj"
+    ]
+  },
+  "checkpoint_sha256": "6bf3a570cb0178a156e03c06ee3ebedf7422d1990acb1730230ed1683b171dad",
+  "ci": 0.95,
+  "dataset_path": "~/Downloads/archive (1)",
+  "device": "auto",
+  "embeddings": "artifacts/embeddings/imagenet_seed42.npz",
+  "embeddings_manifest_sha256": "42036ac63ac22277114eedc9a594b8a98a4c282bcad73ef051bfbcc3bfb41632",
+  "embeddings_num_rows": 107360,
+  "embeddings_sidecar": "artifacts/embeddings/imagenet_seed42.json",
+  "eval_runtime_seconds": 36.66899099992588,
+  "git_sha": "36e47e20a9a6f917e80182a0ef0452121da65a3b",
+  "group_test_sample_sizes": {
+    "canid": 105,
+    "dog": 1770,
+    "other": 13125
+  },
+  "limitations": [
+    "LAION pretraining contains ImageNet-like classes; this is not a clean holdout.",
+    "Sorted folder names are used as the class index; synset validation is TODO.",
+    "Frozen probes are diagnostic only; fresh probes are trained after unlearning.",
+    "Headline CIs resample evaluation rows; models and probes are not refitted.",
+    "Group rows are conditional on the sampled test classes/images; the full ontology has only 7 canid classes.",
+    "Dog-group probe accuracy is sensitivity, not breed accuracy; canid/other probe accuracy is specificity.",
+    "Retain top-1 accuracy for canid/other is subgroup accuracy of an all-retain probe, not a group-only classifier.",
+    "Within-group retrieval is easier for groups with fewer classes and is not directly comparable across groups.",
+    "Zero-shot dog probability/rank uses one prompt pair and is not a calibrated dog detector.",
+    "Group embedding drift is descriptive and is not a causal measure of information removal.",
+    "Effective-rank CIs are seed-level only; sample-level bounds are intentionally NaN.",
+    "MMD, CKA, and Procrustes are deferred and are not reported in this table.",
+    "Figures are TODO; the numeric table is the headline artifact."
+  ],
+  "manifest": "data/manifests/imagenet_seed42.csv",
+  "manifest_sha256": "42036ac63ac22277114eedc9a594b8a98a4c282bcad73ef051bfbcc3bfb41632",
+  "package_versions": {
+    "Pillow": "13.0.0",
+    "numpy": "2.5.5",
+    "open_clip_torch": "4.2.2",
+    "pandas": "3.1.1",
+    "python": "3.13.9",
+    "scikit-learn": "1.9.1",
+    "scipy": "1.18.1",
+    "torch": "2.15.0",
+    "torchvision": "0.29.2"
+  },
+  "peak_memory_bytes": 3111682048,
+  "peak_memory_mib": 2967.53125,
+  "seed": 42,
+  "sidecar_schema_version": 2,
+  "total_runtime_seconds": 40.09262212505564,
+  "trainable_parameters": {
+    "count": 393216,
+    "names": [
+      "visual.proj"
+    ]
+  }
+}

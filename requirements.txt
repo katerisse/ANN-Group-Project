@@ -26,3 +26,6 @@ pytest==9.2.0
 
 # TODO: confirm whether any transitive pin above can be relaxed after a clean install.
 # `datasets` is intentionally omitted: the canonical pipeline reads local ImageNet folders.
+
+# Figure/report generation (added for Task 8 reproducibility)
+matplotlib==3.11.2
