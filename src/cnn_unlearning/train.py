@@ -76,7 +76,6 @@ def _build_dataset(
             manifest_path=manifest,
             root=root,
             split=split,
-            purpose="train",
             preprocessor=ResNet50Preprocessor(),
             batch_size=config["batch_size"],
             shuffle=False,
