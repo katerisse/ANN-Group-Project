@@ -11,9 +11,10 @@ unlearning in animal-image classifiers. The working research question is how wit
 dog-related training information changes what a classifier knows about dogs while
 preserving performance on the remaining classes.
 
-The repository currently contains documentation and GitHub templates only. There is no
-training code, evaluation code, model, dependency file, or recorded result in this
-checkout. Do not assume otherwise, and do not describe planned work as if it exists.
+The repository now contains training, evaluation, and analysis code under `src/`,
+`scripts/`, and `projects/`, with configs, manifests, tests, and recorded results. Legacy
+Phase 1 code lives under `archive/` and must not be treated as the current path. Describe
+only what exists in the checkout; do not present planned work as if it exists.
 
 Objectives:
 
@@ -26,15 +27,23 @@ Objectives:
 ```text
 .
 ├── .github/
-│   └── ISSUE_TEMPLATE/
-│       ├── feature-request.md   # planned code changes
-│       ├── experiment.md        # experiments with unknown outcomes
-│       ├── chore-request.md     # small maintenance tasks
-│       ├── bug-fix.md           # bug reports
-│       └── pull-request.md      # required PR body template
-├── Dataset/                     # untracked, non-canonical Kaggle set; read-only
-├── README.md                    # human-facing project documentation
-└── AGENTS.md                    # this file: rules for agents
+│   └── ISSUE_TEMPLATE/              # issue and pull-request templates
+├── archive/legacy_resnet50_phase1/  # superseded Phase 1 code; reference only
+├── artifacts/                       # generated, ignored checkpoints and embeddings
+├── configs/                         # experiment configuration files
+├── data/                            # generated manifests; ignored
+├── Dataset/                         # untracked, non-canonical Kaggle set; read-only
+├── docs/                            # audits and experiment documentation
+├── manifests/                       # committed class indices and proxy manifests
+├── projects/                        # standalone CNN demo
+├── results/                         # committed final figures, tables, and reports
+├── scripts/                         # current CLIP/CNN entry points
+├── src/                             # current package code
+├── tests/                           # pytest suite
+├── AGENTS.md                        # this file: rules for agents
+├── Makefile                         # common CLIP commands
+├── README.md                        # human-facing project documentation
+└── requirements.txt                 # pinned dependencies
 ```
 
 Responsibilities:
@@ -44,17 +53,22 @@ Responsibilities:
 - `README.md` — project overview, dataset, workflow, and contribution guidance. Update it
   only when the Issue asks for documentation and the facts are verifiable.
 - `AGENTS.md` — agent rules. Changes go through the same PR process as any other change.
+- `src/`, `scripts/`, `projects/`, `configs/`, `tests/` — current code path. Keep shared
+  logic in the package; do not duplicate it in scripts.
+- `archive/legacy_resnet50_phase1/` — superseded Phase 1 code retained for provenance. Do
+  not extend it or point new documentation at it; current entry points are in `scripts/`.
+- `results/` — committed final figures, tables, and reports. Treat this as final result
+  material: do not change metrics, splits, or figure contents.
+- `docs/` — audits and experiment documentation. A committed audit must report facts that
+  can be verified against the checkout.
 - `Dataset/` — the **non-canonical** Kaggle Animals-90 download (90 class folders, 5,400
   JPG files). Never edit, move, delete, or commit it, and do not use it for ImageNet
   experiments.
-- Canonical data (outside the repo, on the owner's machine): ImageNet class folders at
-  `~/Downloads/archive (1)/<class_name>/*.jpg` (1,000 folders, 539,826 JPG files). Never
-  commit these images. Scripts must take a dataset path and fail clearly if absent.
-  `TODO: verify source, license, and whether this is the full ImageNet-1k set.`
+- Canonical data (outside the repo): a local ImageNet-1k copy supplied via `IMAGENET_ROOT`
+  or a config path, with the layout documented in `README.md`. Never commit these images.
+  Scripts must take a dataset path and fail clearly if absent. `TODO: record the exact
+  source and license of the canonical copy.`
 - `.DS_Store` — untracked macOS file, not project content.
-
-`TODO: src/, scripts/, tests/, docs/, artifacts/, .gitignore, and requirements.txt do not
-exist yet. Create them only when an Issue asks, and update this map in that same Issue.`
 
 ## Coding conventions and standards
 
@@ -75,10 +89,9 @@ Until one is agreed:
    `.github/ISSUE_TEMPLATE/`.
 2. Read the Issue and its approved plan before making any change. The Issue defines the
    goal, definition of done, plan, out-of-scope items, and AI tooling used.
-3. Include the rubric-required fields when drafting Issues: Goal, Definition of Done,
-   Plan, Out of Scope, Planning Model, and Planning Chat. The existing Feature template
-   does not contain all of them; add them to the Issue body rather than editing the
-   template unless explicitly asked.
+3. Use the rubric-required fields in every Issue: Goal, Definition of Done, Hypothesis,
+   Plan, Out of Scope, Planning Model, Planning Chat, and Results. The feature, experiment,
+   and chore templates contain these fields; do not remove them.
 4. Follow the plan and definition of done. Stay inside the stated scope.
 5. Ask for clarification when requirements are ambiguous or contradictory; do not guess.
 6. Do not begin unrelated work, fix unrelated files, or "helpfully" expand scope.
@@ -118,8 +131,8 @@ Until one is agreed:
 - Do not change data, splits, or evaluation sets to make a result look better.
 - Do not commit raw images, downloaded archives, credentials, or model binaries unless an
   Issue explicitly requires an artifact and a human has approved it.
-- Document settings, metrics, results, and conclusions, with limitations, in the
-  location the Issue specifies. `TODO: docs/ does not exist yet.`
+- Document settings, metrics, results, and conclusions, with limitations, in the location
+  the Issue specifies (usually `docs/` or `results/`).
 
 ## Pull request and review requirements
 
@@ -133,6 +146,16 @@ Until one is agreed:
 - Do not merge PRs or manually close Issues without explicit authorization.
 - Be ready to explain every changed line; reviewers must understand and own what they
   approve.
+
+## Release and audit rules
+
+- Treat everything under `results/` as final result material; do not alter metrics or
+  figure contents while preparing a release.
+- Record audits in `docs/` and cite verifiable evidence (commit, command, or path). Do not
+  report a gap as fixed unless it is fixed in the checkout.
+- Do not create a release or tag until all final results and PRs are merged and explicitly
+  approved.
+- Do not change GitHub repository settings or branch protection without owner approval.
 
 ## Restrictions on agent behavior
 
