@@ -9,7 +9,7 @@ import numpy as np
 SEEDS = [2026, 2027, 2028]
 KEYS = ["overall_top1", "retained_non_dog_micro_top1", "dog_group_top1", "canid_accuracy"]
 LABELS = ["Overall\n(100 classes)", "Retained\n(75 non-dog)", "Dog-group\n(25 breeds)", "Canid\n(5 classes)"]
-OUT = "docs/figures/cnn_unlearning/three_seed_accuracy.png"
+OUT = "results/from-scratch-results/figures/three_seed_accuracy.png"
 
 vals = {"baseline": [], "reference": []}
 for s in SEEDS:
