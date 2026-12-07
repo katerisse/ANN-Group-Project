@@ -34,6 +34,7 @@ Objectives:
 ├── data/                            # generated manifests; ignored
 ├── Dataset/                         # untracked, non-canonical Kaggle set; read-only
 ├── docs/                            # audits and experiment documentation
+├── figures/                         # submission figures plus generation notes
 ├── manifests/                       # committed class indices and proxy manifests
 ├── projects/                        # standalone CNN demo
 ├── results/                         # committed final figures, tables, and reports
@@ -65,9 +66,9 @@ Responsibilities:
   JPG files). Never edit, move, delete, or commit it, and do not use it for ImageNet
   experiments.
 - Canonical data (outside the repo): a local ImageNet-1k copy supplied via `IMAGENET_ROOT`
-  or a config path, with the layout documented in `README.md`. Never commit these images.
-  Scripts must take a dataset path and fail clearly if absent. `TODO: record the exact
-  source and license of the canonical copy.`
+  (CNN scripts) or `CLIP_UNLEARN_DATA_ROOT`/config (CLIP), with the layout documented in
+  `README.md`. Never commit these images. Scripts must take a dataset path and fail clearly
+  if absent. `TODO: record the exact source and license of the canonical copy.`
 - `.DS_Store` — untracked macOS file, not project content.
 
 ## Coding conventions and standards
@@ -154,7 +155,8 @@ Until one is agreed:
 - Record audits in `docs/` and cite verifiable evidence (commit, command, or path). Do not
   report a gap as fixed unless it is fixed in the checkout.
 - Do not create a release or tag until all final results and PRs are merged and explicitly
-  approved.
+  approved. Keep the release body in `docs/release-notes-v1.0.md` and update it before
+  tagging.
 - Do not change GitHub repository settings or branch protection without owner approval.
 
 ## Restrictions on agent behavior

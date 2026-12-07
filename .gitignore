@@ -24,6 +24,9 @@ data/raw/
 *.jpg
 *.jpeg
 *.png
+# Top-level figures/ is the v1.0 submission folder
+!figures/
+!figures/**/*.png
 *.zip
 *.tar
 *.tar.gz

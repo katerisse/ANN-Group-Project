@@ -1,211 +1,200 @@
 # ANN Group Project — Machine Unlearning in Animal-Image Classifiers
 
-Research question: how does withholding dog training data change what a classifier
-knows about dogs, and how can that be measured without degrading the remaining
-classes?
+This project asks whether a trained image classifier can be made to **forget dogs** while
+keeping its knowledge of the remaining classes. We study machine unlearning on ImageNet-1k
+with three experiment tracks: a projection-only CLIP update, a from-scratch CNN trained with
+and without dogs, and ResNet50 GradDiff updates. The repository contains the data
+preparation, training, evaluation, result tables, figures, and reports needed to reproduce
+the reported results.
 
-Phase 1 builds a reproducible ImageNet data hook and unlearning evaluation for this
-question. The repo stores code, configs, and manifests only. Images, archives,
-weights, and credentials stay outside Git. See `AGENTS.md` for the issue, branch,
-review, and reproducibility rules that govern contributions.
+The short answer from our runs: unlearning reduces dog recognition, but none of the methods
+fully erases dog information. The CLIP projection-only update mainly shifts zero-shot dog
+prompt affinity; a fresh linear probe still recovers dog information at near-baseline
+levels. The from-scratch CNN reference trained without dogs cannot recognize the held-out
+dog classes at all and is slightly better on retained non-dog classes, while the ResNet50
+GradDiff runs trade a larger dog-accuracy drop for a small retain loss.
 
-## Setup
+## Dataset
 
-```bash
-python -m pip install -r requirements.txt
-python -m pytest
-```
+The canonical dataset is **ImageNet-1k / ILSVRC2012**, available from the official
+[ImageNet Large Scale Visual Recognition Challenge 2012](https://www.image-net.org/challenges/LSVRC/2012/)
+site under its non-commercial research terms. Images, archives, and model weights are never
+committed to Git.
 
-## Data location
-
-Point the pipeline at a local copy of ILSVRC2012:
-
-```bash
-export IMAGENET_ROOT="$HOME/datasets/imagenet"
-```
-
-Expected layout:
+The current code expects a local **sorted class-folder** copy:
 
 ```text
 $IMAGENET_ROOT/
-├── raw/
-│   ├── ILSVRC2012_img_val.tar
-│   ├── ILSVRC2012_devkit_t12.tar.gz
-│   └── ILSVRC2012_img_train.tar   # only after --include-train
-├── train/<synset>/*.JPEG
-├── val/<synset>/*.JPEG
-└── devkit/data/
-    ├── meta.mat
-    └── ILSVRC2012_validation_ground_truth.txt
+└── <class_name>/*.jpg        # 1,000 class folders, ~14 images per class used per split
 ```
 
-The val tar contains flat JPEGs; the hook uses the devkit ground truth to place
-them into synset folders. Never point `IMAGENET_ROOT` at a mounted Google Drive
-path: download once to local disk, then train from there.
+Set the path for the track you are running:
 
-## Acquiring the data
+```bash
+export IMAGENET_ROOT="$HOME/datasets/imagenet"          # CNN scripts (--root)
+export CLIP_UNLEARN_DATA_ROOT="$HOME/datasets/imagenet" # CLIP configs (overrides configs/data.toml)
+```
+
+`Dataset/` in this checkout is an untracked, non-canonical Kaggle Animals-90 download and is
+**not** used by the experiments. The older ILSVRC tar/devkit workflow used by Phase 1 is
+preserved under `archive/legacy_resnet50_phase1/`.
+
+## Repository layout
 
 ```text
-.
-├── .github/
-│   └── ISSUE_TEMPLATE/
-│       ├── bug-fix.md
-│       ├── chore-request.md
-│       ├── experiment.md
-│       ├── feature-request.md
-│       └── pull-request.md
-├── Dataset/                 # untracked, non-canonical Kaggle Animals-90 set (see below)
-├── AGENTS.md                # rules for AI coding agents
-└── README.md                # this file (human-facing project docs)
+.github/ISSUE_TEMPLATE/   issue and pull-request templates
+archive/                  legacy Phase 1 ResNet50 code (reference only)
+configs/                  CLIP and CNN configuration files
+data/                     generated manifests (ignored)
+docs/                     release audit and release notes
+figures/                  submission figures plus generation notes
+manifests/                committed class indices and proxy manifests
+projects/                 standalone simple ResNet50 demo
+results/                  final tables, figures, and reports by experiment
+scripts/                  CLIP and CNN entry points
+src/                      package code (CLIP, CNN, shared unlearning utilities)
+tests/                    pytest suite
+Makefile                  common CLIP commands
+requirements.txt          pinned dependencies
+AGENTS.md                 issue, branch, review, and reproducibility rules
 ```
+
+## Install
+
+Use Python 3.12 (the pins were resolved with 3.12.1):
 
 ```bash
-# Verify files you already downloaded
-python scripts/download_imagenet.py --source local --root "$IMAGENET_ROOT"
-
-# Shared Google Drive via rclone
-export IMAGENET_GDRIVE_REMOTE="ann-drive:ANN-Group-Project/imagenet"
-python scripts/download_imagenet.py --source gdrive --root "$IMAGENET_ROOT"
-
-# Kaggle (needs KAGGLE_USERNAME and KAGGLE_KEY)
-python scripts/download_imagenet.py --source kaggle --root "$IMAGENET_ROOT"
-
-# Hugging Face (needs HF_TOKEN)
-python scripts/download_imagenet.py --source hf --root "$IMAGENET_ROOT"
-
-# Manual TFDS download: place archives in raw/ first
-python scripts/download_imagenet.py --source tfds-manual --root "$IMAGENET_ROOT"
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pytest -q
 ```
 
-The default is val + devkit only. Add `--include-train` for the 138 GB train
-archive. Credentials are read from the environment only and are never printed
-or committed. Add `--verify-only` to check existing files without downloading.
+`matplotlib` is required for the figure scripts and is pinned in `requirements.txt`.
 
-ImageNet access is for non-commercial research/education. Share the data only
-with teammates who accept the official terms; do not make the Drive link public.
+## Reproduce the results
 
-## Building and auditing manifests
+### CLIP: projection-only NegGrad+ (5 seeds)
+
+The CLIP track uses frozen OpenCLIP `ViT-B-16` features and trains only the image
+projection (`visual.proj`). See `results/resnet50-results/docs/resnet_final_report.md` for
+the full methodology (the report is the CLIP final report despite its folder name).
 
 ```bash
-python scripts/build_manifests.py --root "$IMAGENET_ROOT" --seed 2026
+.venv/bin/python scripts/build_imagenet_manifest.py --config configs/data.toml
+.venv/bin/python scripts/extract_embeddings.py --data-config configs/data.toml --base-config configs/base.toml
 
-python scripts/audit_images.py \
-  --root "$IMAGENET_ROOT" \
-  --manifest manifests/phase1_splits.csv \
-  --devkit "$IMAGENET_ROOT/devkit" \
-  --apply
+for s in 42 43 44 45 46; do
+  .venv/bin/python scripts/train_clip.py \
+    --data-config configs/data.toml --base-config configs/base.toml --seed "$s" \
+    --output "artifacts/checkpoints/neggrad_seed${s}.pt" \
+    --probes "artifacts/checkpoints/frozen_probes_seed${s}.joblib"
+  .venv/bin/python scripts/evaluate_clip.py \
+    --data-config configs/data.toml --base-config configs/base.toml --seed "$s" \
+    --checkpoint "artifacts/checkpoints/neggrad_seed${s}.pt" \
+    --probes "artifacts/checkpoints/frozen_probes_seed${s}.joblib" \
+    --output "results/clip-results/tables/main_seed${s}.csv"
+done
+
+.venv/bin/python scripts/aggregate.py \
+  --input-glob 'results/clip-results/tables/main_seed*.csv' \
+  --output results/clip-results/tables/main.csv
+
+.venv/bin/python scripts/generate_results.py \
+  --aggregate results/clip-results/tables/main.csv \
+  --out-dir figures/clip-results \
+  --table-dir results/clip-results/tables
 ```
 
-This writes:
+### From-scratch CNN: with dogs vs dog-excluded reference (3 paired seeds)
 
-- `manifests/phase1_splits.csv` — split, source split, relative path, class
-  indices, synset, name, and group.
-- `manifests/phase1_splits.meta.json` — seed, counts, and class-index hash.
-- `manifests/phase1_splits.sha256` — manifest checksum.
-- `reports/` — quarantine, exact-duplicate, near-duplicate, and summary reports.
-
-The same seed and the same images reproduce the same manifest SHA256. Only the
-CSV and hashes are committed; images are never committed.
-
-## Loading batches
-
-```python
-from unlearning.data.tfdata import build_eval_dataset, build_tuning_dataset, build_train_dataset
-from unlearning.splits import Split
-
-train = build_train_dataset(
-    manifest_path="manifests/phase1_splits.csv",
-    root="$IMAGENET_ROOT",
-    split=Split.TRAIN_FORGET,
-    batch_size=32,
-)
-```
-
-`build_tuning_dataset` accepts only `val_tune`; `build_eval_dataset` accepts
-only `val_test`. Requesting the test split for tuning raises
-`TestSplitLeakageError`, so tuning code cannot accidentally read the held-out
-split.
-
-ResNet50 preprocessing is `resnet50.preprocess_input` semantics: decode RGB,
-resize the shorter side to 256, crop to 224, RGB→BGR, and subtract
-`[103.939, 116.779, 123.68]` without scaling. Keep model-specific transforms
-behind the `Preprocessor` interface so CLIP can replace them later.
-
-## Model layer
-
-Phase 1 uses the unmodified Keras ImageNet ResNet50: 25,636,712 parameters,
-53 BatchNorm layers, a 224×224 RGB input, and 1000 logits
-(`classifier_activation=None`). Verify the pinned weights before use:
+The CNN track uses a fixed 100-class subset (25 dog, 5 canid, 70 other classes) and a
+4-block, 64×64 CNN. The `--seed` for `build_subset.py` selects the class subset; the
+training seeds are the paired seeds. Full settings, per-seed tables, and caveats are in
+`results/from-scratch-results/docs/three_seed_results.md`.
 
 ```bash
-python scripts/verify_weights.py
+.venv/bin/python scripts/cnn_unlearning/build_subset.py \
+  --seed 2026 --manifest data/manifests/imagenet_seed42.csv \
+  --out-dir artifacts/cnn_unlearning/subset
+
+for s in 2026 2027 2028; do
+  .venv/bin/python scripts/cnn_unlearning/train_baseline.py \
+    --seed "$s" --root "$IMAGENET_ROOT" \
+    --manifest artifacts/cnn_unlearning/subset/subset_manifest.csv
+  .venv/bin/python scripts/cnn_unlearning/train_reference.py \
+    --seed "$s" --root "$IMAGENET_ROOT" \
+    --manifest artifacts/cnn_unlearning/subset/subset_manifest.csv
+  .venv/bin/python scripts/cnn_unlearning/evaluate.py \
+    --models "models/cnn_unlearning/baseline_seed${s}/model.keras" \
+             "models/cnn_unlearning/dog_seed${s}/model.keras" \
+    --manifest artifacts/cnn_unlearning/subset/subset_manifest.csv \
+    --index artifacts/cnn_unlearning/subset/subset_class_index.json \
+    --root "$IMAGENET_ROOT"
+done
+
+.venv/bin/python scripts/cnn_unlearning/plot_three_seed.py
 ```
 
-Expected file: `resnet50_weights_tf_dim_ordering_tf_kernels.h5`, 102,967,424
-bytes, MD5 `2cb95161c43110f7111970584f804107`, SHA256
-`7011d39ea4f61f4ddb8da99c4addf3fae4209bfda7828adb4698b16283258fbe`.
-The loader fails closed on any mismatch and the weights are never committed.
+### ResNet50 GradDiff: head-only and full-backbone
 
-Use `unlearning.seeding.set_seed(seed)` for every run; for full determinism
-also export `TF_DETERMINISTIC_OPS=1`, `TF_CUDNN_DETERMINISTIC=1`, and
-`PYTHONHASHSEED=0` before Python starts.
+The ResNet50 runs were executed in Colab and are documented in
+`results/resnet50-results/docs/resnet_experiment_summary.md` and
+`results/resnet50-results/docs/resnet_experiment.md`. The legacy entry points are archived
+under `archive/legacy_resnet50_phase1/`. The committed figures are copied under
+`figures/resnet50-results/`.
 
-All methods freeze the 53 BatchNorm layers so neither moving statistics nor
-`gamma`/`beta` change. `FrozenStatsBatchNormalization` is the ablation that
-keeps statistics fixed while allowing `gamma`/`beta` to train.
+### Figures
 
-## Local ImageNet copy and manifests
+All submission figures live under `figures/`, grouped by experiment. See
+[`figures/README.md`](figures/README.md) for provenance and regeneration commands.
 
-The on-device copy at `~/Documents/imagenet` has 1000 human-readable class
-folders (539,826 images) rather than the ILSVRC synset/train/val layout.
-`LocalLayout` maps those folders to the committed class index and resolves
-ambiguous names with explicit aliases; it fails closed on unknown or duplicate
-folders. Regenerate the split manifest with:
+## Main results
 
-```bash
-PYTHONPATH=src python scripts/build_local_manifest.py --root ~/Documents/imagenet
-```
+### CLIP (5 seeds)
 
-This writes `manifests/phase1_local.csv`, a metadata sidecar, a checksum, and
-`manifests/phase1_local_short_classes.json`. Generated manifests are ignored by
-git. All splits are drawn from one seeded per-class pool, so train, relearn,
-`val_tune` and `val_test` are disjoint. Four dog classes have fewer than the
-requested 170 images (`black_and_tan_coonhound` 135, `affenpinscher` 153,
-`sealyham_terrier` 161, `otterhound` 169); their budgets are scaled
-proportionally and recorded in the short-class report instead of being hidden.
+- Fresh dog-probe AUC is essentially unchanged: **0.9994 → 0.9994**.
+- Zero-shot mean P(dog) on dog images falls from **0.9329 to 0.9048** (delta −0.0280,
+  95% seed CI [−0.0289, −0.0272]).
+- Retain top-1 is stable/slightly higher: **0.7243 → 0.7275**.
+- Interpretation: the projection update reduces zero-shot dog affinity but does **not**
+  remove linearly recoverable dog information.
 
-## CPU proxy
+![CLIP zero-shot P(dog) by group](figures/clip-results/zero_shot_baseline_vs_unlearned.png)
 
-`docs/phase1_cpu_proxy.md` records the 60-row, 2-step CPU smoke test across all
-six methods and three seeds, with reproduction commands, key metrics and its
-limitations. The committed `configs/phase1_cpu_proxy.yaml` and
-`manifests/phase1_proxy.csv` make that run reproducible; generated outputs under
-`results/` are ignored. The proxy is not an acceptance result and issue #7
-remains open.
+Full tables: `results/clip-results/tables/`. Full report:
+`results/resnet50-results/docs/resnet_final_report.md`.
 
-## Plotting results
+### From-scratch CNN (3 paired seeds)
 
-`scripts/plot_results.py` turns an existing results directory into three PNGs:
-`step_curves.png`, `method_comparison.png` and `dog_confusions.png`. It reads
-only files already written by `run_experiment.py` and `evaluate.py`; it never
-computes or estimates a metric.
+- Dog-group top-1 for the dog-excluded reference: **0.00%** in all three seeds (baseline:
+  20.96%–22.56%).
+- Retained non-dog accuracy: **+2.56 pp** mean paired difference (descriptive 95% interval
+  [+1.69, +3.43]).
+- Overall top-1 is lower by **3.59 pp** mean because the 25 dog classes are scored as 0%
+  for the reference by construction.
+- Caveat: the reference also makes more data passes per image under the same step budget;
+  the experiment cannot separate that from the effect of excluding dogs.
 
-```bash
-PYTHONPATH=src python scripts/plot_results.py --results-dir results/phase1
-```
+![CNN test accuracy, baseline vs dog-excluded reference](figures/from-scratch-results/three_seed_accuracy.png)
 
-`step_curves.png` uses the `curve` field of `run.json`, which is measured on
-`val_tune` during training and never touches `val_test`. The method comparison
-and dog-confusion figures use final `val_test` outputs from `results_table.csv`
-and `confusions_*.csv`; the script refuses to draw them if any `run.json` in the
-directory is a tune-only run. Final figures should be generated only after the
-method and probe choices are frozen. Per-class and probe figures from issue
-#64 will be added when those outputs exist.
+Full report: `results/from-scratch-results/docs/three_seed_results.md`.
 
-## Current status
+### ResNet50 GradDiff
 
-PR1 adds the class index and acquisition CLI, PR2 adds splits and auditing,
-PR3 adds preprocessing and the loader, PR4 adds the pinned model, PR5–PR7 add
-metrics, methods and the training loop, PR8–PR16 add the local adapter,
-manifests, harness, probes, MIA, relearning, runner, aggregation, mask fix and
-proxy documentation. The full experiments remain outstanding.
+- Full-backbone update: held-out dog exact top-1 falls from about **89% to 80%**, while
+  retained top-1 falls from **90.56% to 89.55%**.
+- Head-only update: dog exact top-1 falls from about **89% to 74%** with retained accuracy
+  essentially unchanged; this suppresses dog labels at the output layer rather than
+  changing backbone features.
+- Neither run fully erases dog knowledge.
+
+![ResNet50 per-breed accuracy before and after](figures/resnet50-results/val_test/figure1_per_breed.png)
+
+Full summary: `results/resnet50-results/docs/resnet_experiment_summary.md`.
+
+## Release and contribution workflow
+
+The repository is developed issue-first; see [`AGENTS.md`](AGENTS.md) for the branch,
+review, testing, and reproducibility rules. The v1.0 release notes and the release-readiness
+audit are in [`docs/release-notes-v1.0.md`](docs/release-notes-v1.0.md) and
+[`docs/v1.0-repo-audit.md`](docs/v1.0-repo-audit.md).
