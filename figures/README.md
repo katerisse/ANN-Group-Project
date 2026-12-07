@@ -50,18 +50,21 @@ Regenerate all 20 figures in place:
 
 ```bash
 .venv/bin/python scripts/resnet50/regenerate_figures.py
-cp -r figures/resnet50-results/. results/resnet50-results/figures/
 ```
 
 This runs `plot_phase2.py` four times: `--mode full_backbone` for the two full-backbone runs
-(written to `figures/resnet50-results/{val_tune,val_test}/`) and `--mode head_only` for the
-two head-only runs (`figures/resnet50-results/head_only/{val_tune,val_test}/`). A single run
-by hand:
+(written to `figures/resnet50-results/full_backbone/{val_tune,val_test}/`) and `--mode
+head_only` for the two head-only runs (`figures/resnet50-results/head_only/{val_tune,val_test}/`).
+The result reports keep their own copies under
+`results/resnet50-results/figures/{val_tune,val_test}/` and `.../head_only/...`; copy the
+regenerated PNGs there if you want the report links refreshed.
+
+A single run by hand:
 
 ```bash
 .venv/bin/python projects/resnet_unlearn_manifest/plot_phase2.py --mode full_backbone \
   --metrics results/resnet50-results/metrics/full_backbone/val_test/phase2_metrics.json \
-  --out-dir figures/resnet50-results/val_test
+  --out-dir figures/resnet50-results/full_backbone/val_test
 ```
 
 Check the generator against the committed images without overwriting anything:
@@ -73,10 +76,14 @@ Check the generator against the committed images without overwriting anything:
 It prints `IDENTICAL`, `CLOSE` (small pixel differences, e.g. a different font), or
 `DIFFERS`/`SIZE` for each figure and exits non-zero on a real difference.
 
-**Verification status:** TODO — record here the result of `--check` run against the real
-metrics files (matplotlib version, how many figures were `IDENTICAL`/`CLOSE`). The
-generator has been unit-tested on synthetic data only; until `--check` passes on the real
-metrics it has not been verified against the committed images. Note that the committed
-full-backbone Figures 1–4 have their caption cut off at the right edge (`… not measu`);
-regenerating will not reproduce that if the fonts differ, and the plotter does not wrap
-the caption.
+**Verification status (2026-12-07):** the full-backbone figures were regenerated from the
+committed `results/resnet50-results/tables/val_{tune,test}_metrics.json` files (same
+`before`/`after` records the plotter expects) and compared with the committed PNGs. With
+`matplotlib==3.10.0`, the version recorded in those PNGs, all ten full-backbone figures were
+byte-identical. With the pinned `matplotlib==3.11.2` they differ only in font rendering
+(mean absolute pixel difference 1.9–3.6 out of 255). The head-only run's four
+`phase2_metrics.json` inputs are not committed, so those ten figures have not been
+re-verified; `scripts/resnet50/regenerate_figures.py` exits with a clear error listing the
+missing inputs until they are added. Note that the committed full-backbone Figures 1–4 have
+their caption cut off at the right edge (`… not measu`); regenerating will not reproduce
+that if the fonts differ, and the plotter does not wrap the caption.

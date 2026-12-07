@@ -139,9 +139,12 @@ done
 
 The ResNet50 runs were executed in Colab and are documented in
 `results/resnet50-results/docs/resnet_experiment_summary.md` and
-`results/resnet50-results/docs/resnet_experiment.md`. The legacy entry points are archived
-under `archive/legacy_resnet50_phase1/`. The committed figures are copied under
-`figures/resnet50-results/`.
+`results/resnet50-results/docs/resnet_experiment.md`. The unlearning, evaluation, and
+plotting code is under `projects/resnet_unlearn_manifest/`, and
+`scripts/resnet50/regenerate_figures.py` redraws the Phase 2 figures from saved
+`phase2_metrics.json` inputs (layout in `results/resnet50-results/metrics/README.md`). The
+legacy Phase 1 entry points are archived under `archive/legacy_resnet50_phase1/`. The
+committed figures are copied under `figures/resnet50-results/`.
 
 ### Figures
 
@@ -188,7 +191,7 @@ Full report: `results/from-scratch-results/docs/three_seed_results.md`.
   changing backbone features.
 - Neither run fully erases dog knowledge.
 
-![ResNet50 per-breed accuracy before and after](figures/resnet50-results/val_test/figure1_per_breed.png)
+![ResNet50 per-breed accuracy before and after](figures/resnet50-results/full_backbone/val_test/figure1_per_breed.png)
 
 Full summary: `results/resnet50-results/docs/resnet_experiment_summary.md`.
 
