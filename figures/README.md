@@ -10,7 +10,7 @@ outputs stay together with the code and documentation that produced them.
 | --- | --- | --- |
 | `clip-results/` | `results/clip-results/figures/` | `scripts/generate_results.py` (PNG + PDF) |
 | `from-scratch-results/` | `results/from-scratch-results/figures/` | `scripts/cnn_unlearning/plot_three_seed.py` |
-| `resnet50-results/` | `results/resnet50-results/figures/` | ResNet50 Phase 2 figure script — see the gap note below |
+| `resnet50-results/` | `results/resnet50-results/figures/` | `scripts/resnet50/regenerate_figures.py` → `projects/resnet_unlearn_manifest/plot_phase2.py` |
 
 ## Regenerating
 
@@ -35,14 +35,48 @@ cp results/from-scratch-results/figures/three_seed_accuracy.png figures/from-scr
 The script reads the evaluation summaries under `artifacts/cnn_unlearning/eval/` and
 writes to the results folder; the copy above keeps the submission folder in sync.
 
-## Known gap: ResNet50 figure generation code
+## ResNet50 Phase 2 figures
 
-The ResNet50 Phase 2 figures (`figures/resnet50-results/**`) are committed copies of the
-figures in `results/resnet50-results/figures/`. Their captions and interpretation are in
-`results/resnet50-results/docs/resnet_experiment_summary.md`, but the plotting code that
-produced them is **not tracked in this repository**: the original runs and figures were
-produced outside the repo (`Documents/ANN-Colab/`, `final_experiment_results/`).
+`figures/resnet50-results/` holds the five Phase 2 figures for each of four runs
+(full-backbone and head-only, each on `val_tune` and `val_test`). Their captions and
+interpretation are in `results/resnet50-results/docs/resnet_experiment_summary.md`.
 
-`TODO` before the v1.0 release: add the generation script (or the Colab notebook that
-produced these figures) and wire it into this folder, or exclude these figures from the
-submission. This is recorded in `docs/v1.0-repo-audit.md`.
+They are drawn from saved `phase2_metrics.json` files (inputs: see
+`results/resnet50-results/metrics/README.md`) by `projects/resnet_unlearn_manifest/plot_phase2.py`.
+Plotting needs no GPU, model, or dataset, but the plotter imports TensorFlow through
+`evaluate_phase2.py`, so install `requirements.txt` first.
+
+Regenerate all 20 figures in place:
+
+```bash
+.venv/bin/python scripts/resnet50/regenerate_figures.py
+cp -r figures/resnet50-results/. results/resnet50-results/figures/
+```
+
+This runs `plot_phase2.py` four times: `--mode full_backbone` for the two full-backbone runs
+(written to `figures/resnet50-results/{val_tune,val_test}/`) and `--mode head_only` for the
+two head-only runs (`figures/resnet50-results/head_only/{val_tune,val_test}/`). A single run
+by hand:
+
+```bash
+.venv/bin/python projects/resnet_unlearn_manifest/plot_phase2.py --mode full_backbone \
+  --metrics results/resnet50-results/metrics/full_backbone/val_test/phase2_metrics.json \
+  --out-dir figures/resnet50-results/val_test
+```
+
+Check the generator against the committed images without overwriting anything:
+
+```bash
+.venv/bin/python scripts/resnet50/regenerate_figures.py --check
+```
+
+It prints `IDENTICAL`, `CLOSE` (small pixel differences, e.g. a different font), or
+`DIFFERS`/`SIZE` for each figure and exits non-zero on a real difference.
+
+**Verification status:** TODO — record here the result of `--check` run against the real
+metrics files (matplotlib version, how many figures were `IDENTICAL`/`CLOSE`). The
+generator has been unit-tested on synthetic data only; until `--check` passes on the real
+metrics it has not been verified against the committed images. Note that the committed
+full-backbone Figures 1–4 have their caption cut off at the right edge (`… not measu`);
+regenerating will not reproduce that if the fonts differ, and the plotter does not wrap
+the caption.

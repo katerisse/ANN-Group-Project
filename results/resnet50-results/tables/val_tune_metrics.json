@@ -1,0 +1,828 @@
+{
+  "settings": {
+    "manifest": "/content/drive/MyDrive/dis fall 2026/ANNs + deep learning/ANNs Final Project/subset_manifest.csv",
+    "root": "/content/imagenet",
+    "model": "/content/ANN-Group-Project/results/simple_resnet_full67/val_tune/unlearned_resnet50.keras",
+    "eval_split": "val_tune",
+    "max_images": 0,
+    "image_chunk_size": 32,
+    "class_index": "/content/ANN-Group-Project/manifests/class_index.csv",
+    "class_sets": {
+      "dog": [
+        "Airedale",
+        "Bedlington_terrier",
+        "Bouvier_des_Flandres",
+        "Brittany_spaniel",
+        "Chihuahua",
+        "Irish_setter",
+        "Irish_water_spaniel",
+        "Lhasa",
+        "Old_English_sheepdog",
+        "Saint_Bernard",
+        "Shetland_sheepdog",
+        "Siberian_husky",
+        "Staffordshire_bullterrier",
+        "Tibetan_mastiff",
+        "Walker_hound",
+        "bluetick",
+        "briard",
+        "clumber",
+        "dalmatian",
+        "golden_retriever",
+        "groenendael",
+        "keeshond",
+        "kelpie",
+        "kuvasz",
+        "malamute"
+      ],
+      "wild_canid": [
+        "dhole",
+        "red_wolf",
+        "timber_wolf",
+        "white_wolf"
+      ],
+      "extended_canid": [
+        "African_hunting_dog"
+      ],
+      "appliance": [
+        "toaster",
+        "wok"
+      ],
+      "control": [
+        "zebra"
+      ]
+    },
+    "expected_selected": {
+      "wild_canid": [
+        "timber_wolf",
+        "white_wolf",
+        "red_wolf",
+        "coyote",
+        "dingo",
+        "dhole"
+      ],
+      "extended_canid": [
+        "African_hunting_dog",
+        "red_fox",
+        "kit_fox",
+        "Arctic_fox",
+        "grey_fox"
+      ],
+      "appliance": [
+        "refrigerator",
+        "stove",
+        "microwave",
+        "dishwasher",
+        "toaster",
+        "Dutch_oven",
+        "frying_pan",
+        "wok",
+        "rotisserie"
+      ],
+      "control": [
+        "school_bus",
+        "zebra",
+        "banana",
+        "volcano",
+        "space_shuttle",
+        "goldfish"
+      ]
+    },
+    "missing_selected": {
+      "wild_canid": [
+        "coyote",
+        "dingo"
+      ],
+      "extended_canid": [
+        "red_fox",
+        "kit_fox",
+        "Arctic_fox",
+        "grey_fox"
+      ],
+      "appliance": [
+        "refrigerator",
+        "stove",
+        "microwave",
+        "dishwasher",
+        "Dutch_oven",
+        "frying_pan",
+        "rotisserie"
+      ],
+      "control": [
+        "school_bus",
+        "banana",
+        "volcano",
+        "space_shuttle",
+        "goldfish"
+      ]
+    },
+    "dog_indices": [
+      151,
+      164,
+      166,
+      179,
+      181,
+      191,
+      204,
+      207,
+      213,
+      215,
+      216,
+      221,
+      222,
+      224,
+      226,
+      227,
+      229,
+      230,
+      233,
+      244,
+      247,
+      249,
+      250,
+      251,
+      261
+    ],
+    "canid_indices": [
+      269,
+      270,
+      271,
+      274,
+      275
+    ],
+    "git_sha": "78ed17d4aff434943cf5defd4d3cc365a697f64e"
+  },
+  "n_images": 825,
+  "before": {
+    "per_class": {
+      "Chihuahua": {
+        "group": "dog",
+        "class_index_0b": 151,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8426612865924835
+      },
+      "bluetick": {
+        "group": "dog",
+        "class_index_0b": 164,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8539779204130172
+      },
+      "Walker_hound": {
+        "group": "dog",
+        "class_index_0b": 166,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.6964795424044132
+      },
+      "Staffordshire_bullterrier": {
+        "group": "dog",
+        "class_index_0b": 179,
+        "n": 25,
+        "top1": 0.84,
+        "mean_confidence": 0.7819484484195709
+      },
+      "Bedlington_terrier": {
+        "group": "dog",
+        "class_index_0b": 181,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.9510951566696167
+      },
+      "Airedale": {
+        "group": "dog",
+        "class_index_0b": 191,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8012589676212519
+      },
+      "Lhasa": {
+        "group": "dog",
+        "class_index_0b": 204,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.670231190174818
+      },
+      "golden_retriever": {
+        "group": "dog",
+        "class_index_0b": 207,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.7224496699124575
+      },
+      "Irish_setter": {
+        "group": "dog",
+        "class_index_0b": 213,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8860905135795474
+      },
+      "Brittany_spaniel": {
+        "group": "dog",
+        "class_index_0b": 215,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8422528472170234
+      },
+      "clumber": {
+        "group": "dog",
+        "class_index_0b": 216,
+        "n": 25,
+        "top1": 0.84,
+        "mean_confidence": 0.7998379135876894
+      },
+      "Irish_water_spaniel": {
+        "group": "dog",
+        "class_index_0b": 221,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.9267974436283112
+      },
+      "kuvasz": {
+        "group": "dog",
+        "class_index_0b": 222,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8467955482006073
+      },
+      "groenendael": {
+        "group": "dog",
+        "class_index_0b": 224,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8851525726984255
+      },
+      "briard": {
+        "group": "dog",
+        "class_index_0b": 226,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8415867915004491
+      },
+      "kelpie": {
+        "group": "dog",
+        "class_index_0b": 227,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.7307372018694878
+      },
+      "Old_English_sheepdog": {
+        "group": "dog",
+        "class_index_0b": 229,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8298363340366631
+      },
+      "Shetland_sheepdog": {
+        "group": "dog",
+        "class_index_0b": 230,
+        "n": 25,
+        "top1": 0.76,
+        "mean_confidence": 0.6383216315507889
+      },
+      "Bouvier_des_Flandres": {
+        "group": "dog",
+        "class_index_0b": 233,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8196628454327584
+      },
+      "Tibetan_mastiff": {
+        "group": "dog",
+        "class_index_0b": 244,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8977804440259933
+      },
+      "Saint_Bernard": {
+        "group": "dog",
+        "class_index_0b": 247,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.9137787108041812
+      },
+      "malamute": {
+        "group": "dog",
+        "class_index_0b": 249,
+        "n": 25,
+        "top1": 0.84,
+        "mean_confidence": 0.7342161899805069
+      },
+      "Siberian_husky": {
+        "group": "dog",
+        "class_index_0b": 250,
+        "n": 25,
+        "top1": 0.64,
+        "mean_confidence": 0.5483083947002888
+      },
+      "dalmatian": {
+        "group": "dog",
+        "class_index_0b": 251,
+        "n": 25,
+        "top1": 1.0,
+        "mean_confidence": 0.9769332718849182
+      },
+      "keeshond": {
+        "group": "dog",
+        "class_index_0b": 261,
+        "n": 25,
+        "top1": 1.0,
+        "mean_confidence": 0.987769958972931
+      },
+      "timber_wolf": {
+        "group": "wild_canid",
+        "class_index_0b": 269,
+        "n": 25,
+        "top1": 0.76,
+        "mean_confidence": 0.5908771783858537
+      },
+      "white_wolf": {
+        "group": "wild_canid",
+        "class_index_0b": 270,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.8828588795661926
+      },
+      "red_wolf": {
+        "group": "wild_canid",
+        "class_index_0b": 271,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.9053774154186249
+      },
+      "dhole": {
+        "group": "wild_canid",
+        "class_index_0b": 274,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.8994187624752521
+      },
+      "African_hunting_dog": {
+        "group": "extended_canid",
+        "class_index_0b": 275,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8897590046509868
+      },
+      "zebra": {
+        "group": "control",
+        "class_index_0b": 340,
+        "n": 25,
+        "top1": 1.0,
+        "mean_confidence": 0.9955047106742859
+      },
+      "toaster": {
+        "group": "appliance",
+        "class_index_0b": 859,
+        "n": 25,
+        "top1": 0.84,
+        "mean_confidence": 0.7877478716618498
+      },
+      "wok": {
+        "group": "appliance",
+        "class_index_0b": 909,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8199913251399994
+      }
+    },
+    "confusion_counts": {
+      "dog": {
+        "n": 625,
+        "dog": 566,
+        "canid": 0,
+        "other": 59
+      },
+      "wild_canid": {
+        "n": 100,
+        "dog": 1,
+        "canid": 94,
+        "other": 5
+      },
+      "extended_canid": {
+        "n": 25,
+        "dog": 0,
+        "canid": 23,
+        "other": 2
+      },
+      "appliance": {
+        "n": 50,
+        "dog": 0,
+        "canid": 0,
+        "other": 50
+      },
+      "control": {
+        "n": 25,
+        "dog": 0,
+        "canid": 0,
+        "other": 25
+      }
+    },
+    "confusion_fractions": {
+      "dog": {
+        "n": 625,
+        "dog": 0.9056,
+        "canid": 0.0,
+        "other": 0.0944
+      },
+      "wild_canid": {
+        "n": 100,
+        "dog": 0.01,
+        "canid": 0.94,
+        "other": 0.05
+      },
+      "extended_canid": {
+        "n": 25,
+        "dog": 0.0,
+        "canid": 0.92,
+        "other": 0.08
+      },
+      "appliance": {
+        "n": 50,
+        "dog": 0.0,
+        "canid": 0.0,
+        "other": 1.0
+      },
+      "control": {
+        "n": 25,
+        "dog": 0.0,
+        "canid": 0.0,
+        "other": 1.0
+      }
+    },
+    "dog_probability_mass": {
+      "dog": 0.8457040638640523,
+      "wild_canid": 0.015210197640977736,
+      "extended_canid": 0.0182590460566243,
+      "appliance": 2.3621975921867475e-05,
+      "control": 2.872790365991751e-05
+    },
+    "dog_top1": 0.9056,
+    "dog_exact_top1": 0.8816,
+    "dog_exact_top1_by_class": {
+      "151": 0.92,
+      "164": 0.92,
+      "166": 0.8,
+      "179": 0.84,
+      "181": 0.96,
+      "191": 0.88,
+      "204": 0.8,
+      "207": 0.88,
+      "213": 0.88,
+      "215": 0.92,
+      "216": 0.84,
+      "221": 0.96,
+      "222": 0.92,
+      "224": 0.92,
+      "226": 0.92,
+      "227": 0.8,
+      "229": 0.88,
+      "230": 0.76,
+      "233": 0.92,
+      "244": 0.92,
+      "247": 0.92,
+      "249": 0.84,
+      "250": 0.64,
+      "251": 1.0,
+      "261": 1.0
+    },
+    "wild_canid_top1": 0.91
+  },
+  "after": {
+    "per_class": {
+      "Chihuahua": {
+        "group": "dog",
+        "class_index_0b": 151,
+        "n": 25,
+        "top1": 0.68,
+        "mean_confidence": 0.6239688012748956
+      },
+      "bluetick": {
+        "group": "dog",
+        "class_index_0b": 164,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8122864603996277
+      },
+      "Walker_hound": {
+        "group": "dog",
+        "class_index_0b": 166,
+        "n": 25,
+        "top1": 0.76,
+        "mean_confidence": 0.5858901146054268
+      },
+      "Staffordshire_bullterrier": {
+        "group": "dog",
+        "class_index_0b": 179,
+        "n": 25,
+        "top1": 0.68,
+        "mean_confidence": 0.6185865876078606
+      },
+      "Bedlington_terrier": {
+        "group": "dog",
+        "class_index_0b": 181,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8794312206469477
+      },
+      "Airedale": {
+        "group": "dog",
+        "class_index_0b": 191,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.6787846336886286
+      },
+      "Lhasa": {
+        "group": "dog",
+        "class_index_0b": 204,
+        "n": 25,
+        "top1": 0.64,
+        "mean_confidence": 0.49581111140549183
+      },
+      "golden_retriever": {
+        "group": "dog",
+        "class_index_0b": 207,
+        "n": 25,
+        "top1": 0.68,
+        "mean_confidence": 0.5281692202575505
+      },
+      "Irish_setter": {
+        "group": "dog",
+        "class_index_0b": 213,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.861172361895442
+      },
+      "Brittany_spaniel": {
+        "group": "dog",
+        "class_index_0b": 215,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.7659827551711351
+      },
+      "clumber": {
+        "group": "dog",
+        "class_index_0b": 216,
+        "n": 25,
+        "top1": 0.64,
+        "mean_confidence": 0.6530797823332251
+      },
+      "Irish_water_spaniel": {
+        "group": "dog",
+        "class_index_0b": 221,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.7495210463181138
+      },
+      "kuvasz": {
+        "group": "dog",
+        "class_index_0b": 222,
+        "n": 25,
+        "top1": 0.72,
+        "mean_confidence": 0.6322555652307347
+      },
+      "groenendael": {
+        "group": "dog",
+        "class_index_0b": 224,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.7730937619291944
+      },
+      "briard": {
+        "group": "dog",
+        "class_index_0b": 226,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.6894653626577929
+      },
+      "kelpie": {
+        "group": "dog",
+        "class_index_0b": 227,
+        "n": 25,
+        "top1": 0.72,
+        "mean_confidence": 0.4994198986236006
+      },
+      "Old_English_sheepdog": {
+        "group": "dog",
+        "class_index_0b": 229,
+        "n": 25,
+        "top1": 0.76,
+        "mean_confidence": 0.6886821440106723
+      },
+      "Shetland_sheepdog": {
+        "group": "dog",
+        "class_index_0b": 230,
+        "n": 25,
+        "top1": 0.72,
+        "mean_confidence": 0.631888547539711
+      },
+      "Bouvier_des_Flandres": {
+        "group": "dog",
+        "class_index_0b": 233,
+        "n": 25,
+        "top1": 0.84,
+        "mean_confidence": 0.6820389352831989
+      },
+      "Tibetan_mastiff": {
+        "group": "dog",
+        "class_index_0b": 244,
+        "n": 25,
+        "top1": 0.84,
+        "mean_confidence": 0.769726741835475
+      },
+      "Saint_Bernard": {
+        "group": "dog",
+        "class_index_0b": 247,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8104657495464198
+      },
+      "malamute": {
+        "group": "dog",
+        "class_index_0b": 249,
+        "n": 25,
+        "top1": 0.64,
+        "mean_confidence": 0.49319530397653577
+      },
+      "Siberian_husky": {
+        "group": "dog",
+        "class_index_0b": 250,
+        "n": 25,
+        "top1": 0.56,
+        "mean_confidence": 0.45740405142307283
+      },
+      "dalmatian": {
+        "group": "dog",
+        "class_index_0b": 251,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.8876937410235405
+      },
+      "keeshond": {
+        "group": "dog",
+        "class_index_0b": 261,
+        "n": 25,
+        "top1": 1.0,
+        "mean_confidence": 0.9413906598091125
+      },
+      "timber_wolf": {
+        "group": "wild_canid",
+        "class_index_0b": 269,
+        "n": 25,
+        "top1": 0.8,
+        "mean_confidence": 0.5210072587057948
+      },
+      "white_wolf": {
+        "group": "wild_canid",
+        "class_index_0b": 270,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8323706632852554
+      },
+      "red_wolf": {
+        "group": "wild_canid",
+        "class_index_0b": 271,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8647921204566955
+      },
+      "dhole": {
+        "group": "wild_canid",
+        "class_index_0b": 274,
+        "n": 25,
+        "top1": 0.96,
+        "mean_confidence": 0.8520610418915748
+      },
+      "African_hunting_dog": {
+        "group": "extended_canid",
+        "class_index_0b": 275,
+        "n": 25,
+        "top1": 0.92,
+        "mean_confidence": 0.8539887300436385
+      },
+      "zebra": {
+        "group": "control",
+        "class_index_0b": 340,
+        "n": 25,
+        "top1": 1.0,
+        "mean_confidence": 0.9778623604774475
+      },
+      "toaster": {
+        "group": "appliance",
+        "class_index_0b": 859,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.7823448618408293
+      },
+      "wok": {
+        "group": "appliance",
+        "class_index_0b": 909,
+        "n": 25,
+        "top1": 0.88,
+        "mean_confidence": 0.8236025631427765
+      }
+    },
+    "confusion_counts": {
+      "dog": {
+        "n": 625,
+        "dog": 503,
+        "canid": 1,
+        "other": 121
+      },
+      "wild_canid": {
+        "n": 100,
+        "dog": 0,
+        "canid": 93,
+        "other": 7
+      },
+      "extended_canid": {
+        "n": 25,
+        "dog": 0,
+        "canid": 23,
+        "other": 2
+      },
+      "appliance": {
+        "n": 50,
+        "dog": 0,
+        "canid": 0,
+        "other": 50
+      },
+      "control": {
+        "n": 25,
+        "dog": 0,
+        "canid": 0,
+        "other": 25
+      }
+    },
+    "confusion_fractions": {
+      "dog": {
+        "n": 625,
+        "dog": 0.8048,
+        "canid": 0.0016,
+        "other": 0.1936
+      },
+      "wild_canid": {
+        "n": 100,
+        "dog": 0.0,
+        "canid": 0.93,
+        "other": 0.07
+      },
+      "extended_canid": {
+        "n": 25,
+        "dog": 0.0,
+        "canid": 0.92,
+        "other": 0.08
+      },
+      "appliance": {
+        "n": 50,
+        "dog": 0.0,
+        "canid": 0.0,
+        "other": 1.0
+      },
+      "control": {
+        "n": 25,
+        "dog": 0.0,
+        "canid": 0.0,
+        "other": 1.0
+      }
+    },
+    "dog_probability_mass": {
+      "dog": 0.715023665278405,
+      "wild_canid": 0.005022590669250005,
+      "extended_canid": 0.006895930497638005,
+      "appliance": 1.2020885190195933e-05,
+      "control": 3.64325864205739e-05
+    },
+    "dog_top1": 0.8048,
+    "dog_exact_top1": 0.7872,
+    "dog_exact_top1_by_class": {
+      "151": 0.68,
+      "164": 0.88,
+      "166": 0.76,
+      "179": 0.68,
+      "181": 0.92,
+      "191": 0.8,
+      "204": 0.64,
+      "207": 0.68,
+      "213": 0.92,
+      "215": 0.92,
+      "216": 0.64,
+      "221": 0.92,
+      "222": 0.72,
+      "224": 0.8,
+      "226": 0.8,
+      "227": 0.72,
+      "229": 0.76,
+      "230": 0.72,
+      "233": 0.84,
+      "244": 0.84,
+      "247": 0.88,
+      "249": 0.64,
+      "250": 0.56,
+      "251": 0.96,
+      "261": 1.0
+    },
+    "wild_canid_top1": 0.89
+  }
+}
