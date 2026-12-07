@@ -23,7 +23,8 @@ def test_regenerates_all_twenty_figures_and_check_passes(tmp_path):
     assert regen.main(["--metrics-root", str(metrics), "--out-root", str(out)]) == 0
     assert len(list(out.rglob("figure*.png"))) == 20
     assert (out / "head_only" / "val_test" / "figure1_per_breed.png").is_file()
-    assert (out / "val_tune" / "figure5_heatmaps.png").is_file()
+    assert (out / "full_backbone" / "val_test" / "figure1_per_breed.png").is_file()
+    assert (out / "full_backbone" / "val_tune" / "figure5_heatmaps.png").is_file()
     assert regen.main(["--check", "--metrics-root", str(metrics), "--out-root", str(out)]) == 0
 
 
@@ -32,8 +33,8 @@ def test_check_fails_when_a_committed_figure_differs(tmp_path):
     _write_metrics(metrics)
     regen.main(["--metrics-root", str(metrics), "--out-root", str(out)])
     # Replace one committed figure with a different one (wrong-mode caption/data).
-    (out / "val_test" / "figure4_dog_mass.png").write_bytes(
-        (out / "val_test" / "figure1_per_breed.png").read_bytes()
+    (out / "full_backbone" / "val_test" / "figure4_dog_mass.png").write_bytes(
+        (out / "full_backbone" / "val_test" / "figure1_per_breed.png").read_bytes()
     )
     assert regen.main(["--check", "--metrics-root", str(metrics), "--out-root", str(out)]) == 1
 

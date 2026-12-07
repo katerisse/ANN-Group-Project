@@ -35,11 +35,11 @@ FIGURES = (
     "figure5_heatmaps.png",
 )
 # (metrics sub-path under --metrics-root, plot_phase2 --mode, output sub-path under --out-root)
-# Full-backbone figures sit directly under val_tune/ and val_test/; head-only
-# figures sit under head_only/, matching the committed layout.
+# Full-backbone figures sit under full_backbone/ and head-only figures under
+# head_only/, matching the committed submission layout.
 RUNS = (
-    ("full_backbone/val_tune", "full_backbone", "val_tune"),
-    ("full_backbone/val_test", "full_backbone", "val_test"),
+    ("full_backbone/val_tune", "full_backbone", "full_backbone/val_tune"),
+    ("full_backbone/val_test", "full_backbone", "full_backbone/val_test"),
     ("head_only/val_tune", "head_only", "head_only/val_tune"),
     ("head_only/val_test", "head_only", "head_only/val_test"),
 )
