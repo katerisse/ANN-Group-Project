@@ -1,6 +1,6 @@
 # Simplified experiment summary: dog unlearning in an animal-image classifier
 
-This page explains the unlearning experiments in plain language. It is written for someone who has taken an introductory machine learning course. The numbers below come from saved run files in `Documents/ANN-Colab/`: the head-only run is documented in `pr-full67-simple-resnet.md` and its figures are in `phase2_figures/`; the full-backbone run is in `final_experiment_results/full67_full_backbone_results/`.
+This page explains the unlearning experiments in plain language. It is written for someone who has taken an introductory machine learning course. The numbers below were read from saved run files from the original Colab runs (listed in section 7; the large files are not tracked in git). The full-backbone run is reproduced by `projects/simple_resnet_unlearn/full67_full_backbone_colab.ipynb`, and the figures are redrawn from the committed `results/resnet50-results/metrics/*/*/phase2_metrics.json` files by `scripts/resnet50/regenerate_figures.py` (see `figures/README.md`).
 
 ## Short version
 
@@ -123,7 +123,7 @@ That does not necessarily mean it forgot more. Changing only the last layer can 
 
 ## 5. Graphs
 
-The graphs were copied from the saved phase-2 figure folders into this repository so the summary can be read without opening outside files. Each experiment has the same five figure types.
+The graphs are stored in this repository so the summary can be read without opening outside files, and can be regenerated from the committed phase-2 metrics with `scripts/resnet50/regenerate_figures.py`. Each experiment has the same five figure types.
 
 How to read them:
 
@@ -205,7 +205,7 @@ Also, only one seed was run for each experiment, and the two experiments used di
 
 ## 7. Source files
 
-The numbers in this summary were read from these saved files under `Documents/ANN-Colab/`:
+The numbers in this summary were read from these saved files from the original Colab runs. They are outside this repository (the models and run folders are large); the `phase2_metrics.json` files that feed the figures are committed under `results/resnet50-results/metrics/`:
 
 - `final_experiment_results/full67_full_backbone_results/run_notes.md`
 - `final_experiment_results/full67_full_backbone_results/val_tune/metrics.json`

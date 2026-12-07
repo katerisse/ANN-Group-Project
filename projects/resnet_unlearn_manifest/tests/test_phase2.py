@@ -222,6 +222,20 @@ def test_caption_states_split_and_limitation():
     assert "frozen backbone" in text
 
 
+def test_caption_modes_are_distinct_and_default_is_head_only(tmp_path):
+    report = _synthetic_report()
+    default = plots.caption(report)
+    assert "frozen backbone" in default
+    paths = plots.plot_all(report, tmp_path / "full", mode="full_backbone")
+    full = plots.caption(report)
+    plots.plot_all(report, tmp_path / "default")  # default mode resets the caption
+    assert plots.caption(report) == default
+    assert "full-backbone fine-tune" in full
+    assert "frozen backbone" not in full
+    assert "feature-space drift not measured" in full
+    assert len(paths) == 5
+
+
 def test_plot_all_writes_five_pngs(tmp_path):
     out_dir = tmp_path / "figures"
     paths = plots.plot_all(_synthetic_report(), out_dir)

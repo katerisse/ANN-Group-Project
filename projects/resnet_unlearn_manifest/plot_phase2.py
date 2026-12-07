@@ -29,8 +29,16 @@ GROUP_LABELS = {
 COLORS = {"dog": "#d95f02", "canid": "#7570b3", "other": "#1b9e77"}
 
 
+MODE = "head_only"  # set by plot_all(); "head_only" keeps the original caption
+
+
 def caption(report: dict) -> str:
     split = report["settings"]["eval_split"]
+    if MODE == "full_backbone":
+        return (
+            f"Split: {split} | original vs saved unlearned ResNet50 (full-backbone fine-tune) | "
+            "prediction-space metrics only; feature-space drift not measured"
+        )
     return (
         f"Split: {split} | original vs saved unlearned ResNet50 (#74) | "
         "frozen backbone: no feature-space drift is measured"
@@ -160,8 +168,10 @@ def figure5_heatmaps(report: dict, out_dir: Path) -> Path:
     return _finish(fig, report, out_dir / "figure5_heatmaps.png")
 
 
-def plot_all(report: dict, out_dir: Path) -> list[Path]:
+def plot_all(report: dict, out_dir: Path, mode: str = "head_only") -> list[Path]:
     """Write all five figures into ``out_dir`` and return their paths."""
+    global MODE
+    MODE = mode
     out_dir.mkdir(parents=True, exist_ok=True)
     return [
         figure1_per_breed(report, out_dir),
@@ -176,9 +186,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--metrics", type=Path, required=True)
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("head_only", "full_backbone"),
+        default="head_only",
+        help="caption wording: head_only (original) or full_backbone (#114 wording)",
+    )
     args = parser.parse_args()
     report = json.loads(args.metrics.read_text())
-    for path in plot_all(report, args.out_dir):
+    for path in plot_all(report, args.out_dir, args.mode):
         print(path)
 
 
