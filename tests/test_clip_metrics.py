@@ -29,6 +29,20 @@ def test_classification_metrics() -> None:
     assert macro_f1(np.array([0, 0, 1, 1]), np.array([0, 0, 1, 1])) == 1.0
 
 
+def test_topk_accuracy_maps_scores_through_class_labels() -> None:
+    labels = np.array([3])
+    scores = np.array([[0.1, 0.2, 0.9]])  # column 2 is class 3
+    classes = np.array([0, 1, 3])
+
+    # Raw column positions are not class labels.
+    assert topk_accuracy(labels, scores, (1,))[1] == 0.0
+    assert topk_accuracy(labels, scores, (1,), classes=classes)[1] == 1.0
+    assert topk_accuracy(labels, scores, (2,), classes=classes)[2] == 1.0
+
+    with pytest.raises(ValueError, match="classes length"):
+        topk_accuracy(labels, scores, (1,), classes=np.array([0, 1]))
+
+
 def test_probe_free_metrics() -> None:
     query = np.array([[1.0, 0.0], [-1.0, 0.0]])
     query_labels = np.array([1, 0])

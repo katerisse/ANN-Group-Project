@@ -30,11 +30,30 @@ def tpr_at_fpr(labels: np.ndarray, scores: np.ndarray, max_fpr: float = 0.01) ->
     return float(np.interp(max_fpr, fpr, tpr))
 
 
-def topk_accuracy(labels: np.ndarray, scores: np.ndarray, ks: tuple[int, ...]) -> dict[int, float]:
-    """Top-k accuracy from class logits/probabilities with shape (n, n_classes)."""
+def topk_accuracy(
+    labels: np.ndarray,
+    scores: np.ndarray,
+    ks: tuple[int, ...],
+    *,
+    classes: np.ndarray | None = None,
+) -> dict[int, float]:
+    """Top-k accuracy from class logits/probabilities with shape (n, n_classes).
+
+    When ``classes`` is provided, score columns are interpreted in that label
+    order. This is required for sklearn probes, whose ``decision_function``
+    columns follow ``probe.classes_`` rather than the raw class-index space.
+    """
     y = np.asarray(labels).astype(int)
     matrix = np.asarray(scores)
     predictions = np.argsort(-matrix, axis=1)
+    if classes is not None:
+        class_labels = np.asarray(classes).astype(int)
+        if class_labels.shape[0] != matrix.shape[1]:
+            raise ValueError(
+                f"classes length {class_labels.shape[0]} does not match "
+                f"score columns {matrix.shape[1]}"
+            )
+        predictions = class_labels[predictions]
     result: dict[int, float] = {}
     for k in ks:
         hits = np.any(predictions[:, :k] == y[:, None], axis=1)
