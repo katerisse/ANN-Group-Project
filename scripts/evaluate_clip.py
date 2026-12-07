@@ -19,7 +19,11 @@ sys.path.insert(0, str(ROOT / "src"))
 from clip_unlearning.config import BaseConfig, DataConfig  # noqa: E402
 from clip_unlearning.data import load_manifest, manifest_sha256  # noqa: E402
 from clip_unlearning.embed import load_embeddings  # noqa: E402
-from clip_unlearning.evaluation import EvalContext, compute_evaluation_rows  # noqa: E402
+from clip_unlearning.evaluation import (  # noqa: E402
+    EvalContext,
+    compute_evaluation_rows,
+    group_test_sample_sizes,
+)
 from clip_unlearning.hashing import sha256_file  # noqa: E402
 from clip_unlearning.model import load_model  # noqa: E402
 from clip_unlearning.probes import load_probes  # noqa: E402
@@ -149,6 +153,7 @@ def main() -> None:
         },
         "bootstrap_samples": n_boot,
         "ci": base_config.eval.ci,
+        "group_test_sample_sizes": group_test_sample_sizes(splits, groups),
         "eval_runtime_seconds": eval_runtime,
         "total_runtime_seconds": total_runtime,
         "peak_memory_bytes": memory,
@@ -159,6 +164,12 @@ def main() -> None:
             "Sorted folder names are used as the class index; synset validation is TODO.",
             "Frozen probes are diagnostic only; fresh probes are trained after unlearning.",
             "Headline CIs resample evaluation rows; models and probes are not refitted.",
+            "Group rows are conditional on the sampled test classes/images; the full ontology has only 7 canid classes.",
+            "Dog-group probe accuracy is sensitivity, not breed accuracy; canid/other probe accuracy is specificity.",
+            "Retain top-1 accuracy for canid/other is subgroup accuracy of an all-retain probe, not a group-only classifier.",
+            "Within-group retrieval is easier for groups with fewer classes and is not directly comparable across groups.",
+            "Zero-shot dog probability/rank uses one prompt pair and is not a calibrated dog detector.",
+            "Group embedding drift is descriptive and is not a causal measure of information removal.",
             "Effective-rank CIs are seed-level only; sample-level bounds are intentionally NaN.",
             "MMD, CKA, and Procrustes are deferred and are not reported in this table.",
             "Figures are TODO; the numeric table is the headline artifact.",

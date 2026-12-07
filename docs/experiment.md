@@ -159,9 +159,31 @@ interval comes only from the seed-level aggregate. Scalar metrics also keep CIs 
 
 `scripts/aggregate.py` requires at least two unique seed files, rejects duplicate seed
 files, and uses a stable hash-derived bootstrap seed for reproducible aggregate CIs.
-It preserves each metric's `ci_scope` and writes a companion resource table
+It preserves each metric's `ci_scope`, records the per-seed sample-size bounds
+(`n_min`/`n_max`), and writes a companion resource table
 `results/tables/main_resources.csv` with eval/total runtime, normalized peak memory,
 device, git SHA, and trainable parameter names/count.
+
+### Group-specific reporting
+
+The evaluation table keeps every overall row and adds one set of rows per ontology group
+using the manifest's existing `group` column: `dog` (118 classes), `canid` (7 classes),
+and `other` (875 classes). Group rows use the same held-out test images and the same
+tune/test split as the overall metrics.
+
+| Row | Groups | Meaning |
+|---|---|---|
+| `fresh_dog_probe_accuracy_<group>` | dog, canid, other | Binary dog-vs-retain accuracy from the fresh dog probe restricted to the group. For `dog` this is sensitivity; for `canid`/`other` it is specificity. Lower is better for `dog`; higher is better for `canid`/`other`. |
+| `retain_top1_accuracy_<group>` | canid, other | Top-1 accuracy of the fresh all-retain probe on that group. Not defined for dog because the retain probe excludes dog classes. Higher is better. |
+| `zero_shot_dog_probability_mean_<group>` and `zero_shot_dog_rank_mean_<group>` | dog, canid, other | Mean dog-prompt probability and rank within the group. |
+| `retrieval_R<k>_<group>` | dog, canid, other | Same-class retrieval within the group, using that group's tune gallery and test queries. |
+| `embedding_drift_<group>` | dog, canid, other | Mean per-image cosine distance between paired baseline/unlearned embeddings within the group. `dog` is expected to move; `canid`/`other` are stability checks. |
+
+Each group row's `n` is the number of held-out test images for that group and metric.
+The evaluation sidecar also records `group_test_sample_sizes`, and the aggregate table
+records `n_min`/`n_max`. Group CIs are paired sample-level bootstrap intervals: the same
+test-row indices are resampled for baseline and unlearned, and models/probes are not
+refitted.
 
 Evaluation fails closed on inconsistent inputs: array length or embedding-shape
 mismatches, duplicate relative paths, missing tune/test splits, class labels assigned
@@ -185,6 +207,22 @@ Figures are `TODO`; the numeric table is the current headline artifact.
   covers probes, kNN, zero-shot, retrieval, top-k/macro-F1, cosine drift, and effective
   rank; distributional and representation-alignment claims are out of scope until those
   metrics are implemented and reviewed.
+- Group rows are conditional on the sampled test classes and images. The full ontology
+  has only 7 canid classes, so canid estimates can be wide and class coverage is limited.
+- `fresh_dog_probe_accuracy_dog` is dog-probe sensitivity, not fine-grained breed
+  accuracy. `fresh_dog_probe_accuracy_canid`/`_other` is dog-probe specificity, not a
+  canid/other classifier.
+- `retain_top1_accuracy_canid`/`_other` is subgroup accuracy of a probe trained over all
+  882 retain classes, not a classifier trained only on that group; the numbers are not
+  directly comparable to a group-only classifier.
+- Within-group retrieval R@k is easier for groups with fewer classes and is not directly
+  comparable across groups with different class counts.
+- Zero-shot dog probability/rank uses one dog-vs-animal prompt pair and is not a
+  calibrated dog detector.
+- Group embedding drift is a descriptive paired cosine distance, not a causal measure of
+  information removal.
+- Group-specific effective rank is not reported; effective rank remains a whole-test,
+  seed-level metric.
 - Effective rank only has a seed-level interval; a within-seed sample CI would treat a
   whole embedding-matrix property as if it were an average over independent row metrics.
 - No captions, source URLs, or license metadata exist in the local class-folder download;
