@@ -46,15 +46,20 @@ The pinned environment was created with Python 3.12.1 on macOS arm64.
 
 ## Manifest
 
-The full issue #5 budget is enforced by default:
+The approved reduced CLIP budget is enforced by default:
 
 | Split | Images | Notes |
 |---|---:|---|
-| `forget_train` | 100 x 118 dog classes | dog images used for NegGrad+ ascent |
-| `retain_train` | 100 x 882 non-dog classes | canid + other retain images |
+| `forget_train` | 75 x 118 dog classes | dog images used for NegGrad+ ascent |
+| `retain_train` | 75 x 882 non-dog classes | canid + other retain images |
 | `relearn` | 20 x 118 dog classes | disjoint dog holdout |
-| `tune` | 25 x 1000 classes | probe fitting / retrieval gallery |
-| `test` | 25 x 1000 classes | held-out evaluation |
+| `tune` | 15 x 1000 classes | probe fitting / retrieval gallery |
+| `test` | 15 x 1000 classes | held-out evaluation |
+
+This selects 107,360 images across all 1,000 classes: 14,750 dog, 735 canid, and
+91,875 other. The default seed is 42. A full validation run produced zero shortfalls,
+zero duplicate SHA-256 values, zero cross-split exact duplicates, and zero cross-split
+pHash pairs at Hamming distance <= 4.
 
 ```bash
 make manifest
@@ -64,11 +69,19 @@ The manifest records relative path, class index, group, split, SHA-256, pHash, d
 and decode status. Selection is seeded. Exact SHA-256 and pHash near-duplicates
 (Hamming <= 4) are assigned to at most one split.
 
-**Known data constraint:** the local copy has only 135 images in
-`black_and_tan_coonhound`, so the exact 170 images required for a dog class (100 train +
-20 relearn + 25 tune + 25 test) cannot be sampled path-disjointly from this folder.
-The builder therefore fails closed by default. Use the explicitly labelled ghost mode
-for smoke runs:
+The global registry uses a complete 4-of-8 pHash candidate index: the 64-bit pHash is
+split into eight 8-bit blocks, and all 70 four-block subsets are indexed. Two hashes within
+Hamming distance 4 must share at least four identical blocks, so the index has no false
+negatives. A lookup-key hit is only a candidate; the registry verifies the full Hamming
+distance before rejecting an image. This fixes the previous behavior, where 16-bit key
+bucket collisions selected only 648 images and failed 999 classes.
+
+**Known data constraint:** the original issue #5 dog budget required 170 unique images
+per dog class (100 train + 20 relearn + 25 tune + 25 test). Five dog classes were below
+that requirement, including `black_and_tan_coonhound` with 135 images. The reduced
+requirement is 125 dog images per class, so all 1,000 classes meet it; the tightest class
+has 10 spare images. The builder still fails closed on genuine shortfalls. Use the
+explicitly labelled ghost mode for smoke runs:
 
 ```bash
 make ghost
@@ -138,8 +151,8 @@ Figures are `TODO`; the numeric table is the current headline artifact.
 
 - The OpenCLIP checkpoint was pretrained on LAION-2B, which likely contains
   ImageNet-like classes. This is **not** a clean never-seen benchmark.
-- The local ImageNet copy has fewer images than full ImageNet-1k, and one dog class is
-  below the issue #5 budget.
+- The local ImageNet copy has fewer images than full ImageNet-1k. The reduced CLIP budget
+  fits, but the original issue #5 dog budget did not.
 - The sorted-folder-name class index still needs official synset validation.
 - Projection-only NegGrad+ may be too weak; a negative result is a valid result.
 - MPS can be nondeterministic. CPU parity tests and multi-seed variance are required.

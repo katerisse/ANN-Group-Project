@@ -7,10 +7,10 @@ image_extensions = [".jpg", ".jpeg"]
 class_index = "sorted_folder_names"
 ontology_source = "issue_5"
 expected_classes = 1000
-train_per_class = 100
+train_per_class = 75
 relearn_per_dog_class = 20
-tune_per_class = 25
-test_per_class = 25
+tune_per_class = 15
+test_per_class = 15
 
 [audit]
 hash_algorithm = "sha256"

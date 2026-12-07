@@ -1,6 +1,8 @@
+import shutil
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from clip_unlearning.classes import build_class_index
 from clip_unlearning.data import (
@@ -12,6 +14,8 @@ from clip_unlearning.data import (
     split_counts,
 )
 from clip_unlearning.errors import ManifestError
+from clip_unlearning.hashing import hamming_distance, sha256_file
+from clip_unlearning.sampling import image_meta
 from helpers import make_jpeg
 
 
@@ -81,3 +85,95 @@ def test_phash_keys_cover_small_hamming_distance() -> None:
 
     third = first ^ ((1 << 1) | (1 << 17) | (1 << 33) | (1 << 49))  # distance 4
     assert set(phash_keys(first)) & set(phash_keys(third))
+
+
+def _copy_with_one_pixel_change(source: Path, destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(source) as source_image:
+        image = source_image.convert("RGB")
+        red, green, blue = image.getpixel((0, 0))
+        image.putpixel((0, 0), ((red + 1) % 256, green, blue))
+        image.save(destination, quality=95)
+
+
+def _make_cross_class_duplicate_dataset(root: Path) -> None:
+    for index in range(5):
+        make_jpeg(root / "chihuahua" / f"{index:03d}.jpg", seed=900 + index)
+    for index in range(4):
+        make_jpeg(root / "timber_wolf" / f"{index:03d}.jpg", seed=910 + index)
+    for index in range(4):
+        make_jpeg(root / "tench" / f"{index:03d}.jpg", seed=920 + index)
+
+    shutil.copyfile(root / "chihuahua" / "000.jpg", root / "timber_wolf" / "dup.jpg")
+    _copy_with_one_pixel_change(
+        root / "chihuahua" / "001.jpg",
+        root / "tench" / "near.jpg",
+    )
+
+
+def test_manifest_rejects_cross_class_duplicates_and_near_duplicates(tmp_path: Path) -> None:
+    root = tmp_path / "duplicate_dataset"
+    _make_cross_class_duplicate_dataset(root)
+
+    assert sha256_file(root / "chihuahua" / "000.jpg") == sha256_file(
+        root / "timber_wolf" / "dup.jpg"
+    )
+    dog_meta, dog_reason = image_meta(
+        root,
+        "chihuahua",
+        "001.jpg",
+        hash_size=8,
+        highfreq_factor=4,
+    )
+    near_meta, near_reason = image_meta(
+        root,
+        "tench",
+        "near.jpg",
+        hash_size=8,
+        highfreq_factor=4,
+    )
+    assert dog_reason is None and dog_meta is not None
+    assert near_reason is None and near_meta is not None
+    assert hamming_distance(dog_meta.phash, near_meta.phash) <= 4
+
+    classes = build_class_index(root, expected_classes=3, validate_ontology=False)
+    budget = SamplingBudget(2, 1, 1, 1)
+    result = build_manifest(root, classes, seed=42, budget=budget)
+
+    assert result.shortfalls == []
+    assert len(result.manifest) == 13
+    assert split_counts(result.manifest) == {
+        "forget_train": 2,
+        "retain_train": 4,
+        "relearn": 1,
+        "tune": 3,
+        "test": 3,
+    }
+    assert result.manifest["relative_path"].is_unique
+    assert result.manifest["sha256"].is_unique
+
+    selected = [
+        (str(row.split), int(str(row.phash), 16))
+        for row in result.manifest.itertuples(index=False)
+    ]
+    for index, (split_a, phash_a) in enumerate(selected):
+        for split_b, phash_b in selected[index + 1 :]:
+            if split_a != split_b:
+                assert hamming_distance(phash_a, phash_b) > 4
+
+
+def test_corrected_registry_manifest_is_deterministic_and_shortfall_still_fails(
+    tmp_path: Path,
+) -> None:
+    classes = _make_classes(tmp_path)
+    budget = SamplingBudget(2, 1, 1, 1)
+    first = build_manifest(tmp_path, classes, seed=42, budget=budget)
+    second = build_manifest(tmp_path, classes, seed=42, budget=budget)
+
+    assert first.shortfalls == []
+    assert manifest_sha256(first.manifest) == manifest_sha256(second.manifest)
+
+    small_root = tmp_path / "small"
+    small_classes = _make_classes(small_root, images_per_class=3)
+    with pytest.raises(ManifestError, match="shortfall"):
+        _build_strict(small_root, small_classes, budget)
