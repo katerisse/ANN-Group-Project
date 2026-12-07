@@ -2,9 +2,9 @@
 """Regenerate the committed ResNet50 Phase 2 figures from saved metrics files.
 
 Inputs are the four ``phase2_metrics.json`` files produced by
-``projects/simple_resnet_unlearn/evaluate_phase2.py`` (see
+``projects/resnet_unlearn_manifest/evaluate_phase2.py`` (see
 ``results/resnet50-results/metrics/README.md``). Figures are drawn by
-``projects/simple_resnet_unlearn/plot_phase2.py``; nothing is re-evaluated and
+``projects/resnet_unlearn_manifest/plot_phase2.py``; nothing is re-evaluated and
 no model or dataset is needed.
 
     python scripts/resnet50/regenerate_figures.py            # write figures/resnet50-results/
@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PLOTTER = REPO / "projects" / "simple_resnet_unlearn" / "plot_phase2.py"
+PLOTTER = REPO / "projects" / "resnet_unlearn_manifest" / "plot_phase2.py"
 FIGURES = (
     "figure1_per_breed.png",
     "figure2_confusion.png",

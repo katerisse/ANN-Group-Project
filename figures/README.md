@@ -10,7 +10,7 @@ outputs stay together with the code and documentation that produced them.
 | --- | --- | --- |
 | `clip-results/` | `results/clip-results/figures/` | `scripts/generate_results.py` (PNG + PDF) |
 | `from-scratch-results/` | `results/from-scratch-results/figures/` | `scripts/cnn_unlearning/plot_three_seed.py` |
-| `resnet50-results/` | `results/resnet50-results/figures/` | `scripts/resnet50/regenerate_figures.py` → `projects/simple_resnet_unlearn/plot_phase2.py` |
+| `resnet50-results/` | `results/resnet50-results/figures/` | `scripts/resnet50/regenerate_figures.py` → `projects/resnet_unlearn_manifest/plot_phase2.py` |
 
 ## Regenerating
 
@@ -42,7 +42,7 @@ writes to the results folder; the copy above keeps the submission folder in sync
 interpretation are in `results/resnet50-results/docs/resnet_experiment_summary.md`.
 
 They are drawn from saved `phase2_metrics.json` files (inputs: see
-`results/resnet50-results/metrics/README.md`) by `projects/simple_resnet_unlearn/plot_phase2.py`.
+`results/resnet50-results/metrics/README.md`) by `projects/resnet_unlearn_manifest/plot_phase2.py`.
 Plotting needs no GPU, model, or dataset, but the plotter imports TensorFlow through
 `evaluate_phase2.py`, so install `requirements.txt` first.
 
@@ -59,7 +59,7 @@ two head-only runs (`figures/resnet50-results/head_only/{val_tune,val_test}/`). 
 by hand:
 
 ```bash
-.venv/bin/python projects/simple_resnet_unlearn/plot_phase2.py --mode full_backbone \
+.venv/bin/python projects/resnet_unlearn_manifest/plot_phase2.py --mode full_backbone \
   --metrics results/resnet50-results/metrics/full_backbone/val_test/phase2_metrics.json \
   --out-dir figures/resnet50-results/val_test
 ```

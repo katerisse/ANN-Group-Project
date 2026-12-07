@@ -19,7 +19,7 @@ missing. It does not import anything from `src/unlearning`.
 ## Run
 
 ```bash
-python projects/simple_resnet_unlearn/unlearn.py \
+python projects/resnet_unlearn_manifest/unlearn.py \
   --manifest /path/to/subset_manifest.csv \
   --root "$HOME/Documents/imagenet" \
   --out-dir results/simple_resnet_unlearn \
@@ -38,7 +38,7 @@ To remove dog information from representations (not just suppress the head), use
 retain batches):
 
 ```bash
-python projects/simple_resnet_unlearn/unlearn.py \
+python projects/resnet_unlearn_manifest/unlearn.py \
   --manifest /path/to/subset_manifest.csv \
   --root "$HOME/Documents/imagenet" \
   --out-dir results/simple_resnet_unlearn_full \
@@ -96,7 +96,7 @@ zero by construction.
    name is resolved through `manifests/class_index.csv`:
 
    ```bash
-   python projects/simple_resnet_unlearn/build_phase2_manifest.py \
+   python projects/resnet_unlearn_manifest/build_phase2_manifest.py \
      --class-index manifests/class_index.csv \
      --dog-classes manifests/cnn_unlearning/subset_classes.json \
      --root "$HOME/Documents/imagenet" \
@@ -107,7 +107,7 @@ zero by construction.
 2. Evaluate both models on one split:
 
    ```bash
-   python projects/simple_resnet_unlearn/evaluate_phase2.py \
+   python projects/resnet_unlearn_manifest/evaluate_phase2.py \
      --manifest results/phase2_eval/phase2_manifest.csv \
      --root "$HOME/Documents/imagenet" \
      --model results/simple_resnet_unlearn_full/final_valtest/unlearned_resnet50.keras \
@@ -123,7 +123,7 @@ zero by construction.
 3. Plot Figures 1–5 from that JSON:
 
    ```bash
-   python projects/simple_resnet_unlearn/plot_phase2.py \
+   python projects/resnet_unlearn_manifest/plot_phase2.py \
      --metrics results/phase2_eval/val_tune/phase2_metrics.json \
      --out-dir results/phase2_eval/val_tune/figures
    ```

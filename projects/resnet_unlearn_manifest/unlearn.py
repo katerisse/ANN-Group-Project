@@ -8,7 +8,7 @@ CSV directly and imports nothing from ``src/unlearning``.
 
 Example:
 
-    python projects/simple_resnet_unlearn/unlearn.py \
+    python projects/resnet_unlearn_manifest/unlearn.py \
         --manifest /path/to/subset_manifest.csv \
         --root ~/Documents/imagenet \
         --out-dir results/simple_resnet_unlearn \
