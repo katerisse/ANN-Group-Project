@@ -136,7 +136,8 @@ Run `scripts/evaluate_clip.py --seed <s>` once per seed with output
 `results/tables/main_seed<s>.csv`, then aggregate. Headline metrics include:
 
 - frozen dog probe: AUC, balanced accuracy, TPR@FPR=1%
-- fresh dog probe refit after unlearning (probe used during training is diagnostic only)
+- fresh dog probe refit after unlearning (probe used during training is diagnostic only),
+  including TPR@FPR=1%
 - kNN dog-vs-retain accuracy
 - zero-shot dog probability/rank
 - retain top-1/top-5/macro-F1 from a fresh retain probe
@@ -144,7 +145,31 @@ Run `scripts/evaluate_clip.py --seed <s>` once per seed with output
 - per-group embedding drift and effective rank
 - runtime, peak memory, device, and trainable parameter count
 
-Bootstrap CIs are computed from sample-level quantities and from seed-level aggregates.
+Headline metrics use **paired sample-level bootstrap** CIs. Each replicate resamples
+held-out test rows, applies the same row indices to baseline and unlearned values, and
+recomputes the metric. Models and probes are never refitted inside the bootstrap.
+Metrics that are not decomposable into per-row values (AUC, balanced accuracy,
+TPR@FPR, and macro-F1) are recomputed on the resampled rows. kNN, retrieval, top-k,
+score-margin, zero-shot, and drift metrics bootstrap their paired per-row values.
+
+`effective_rank_test` is different: it is a property of the whole test embedding
+matrix and has `ci_scope="seed"`. Its sample-level CIs are intentionally `NaN`; its
+interval comes only from the seed-level aggregate. Scalar metrics also keep CIs and
+`delta_std` as `NaN` rather than emitting a fabricated `n=1` interval or `std=0.0`.
+
+`scripts/aggregate.py` requires at least two unique seed files, rejects duplicate seed
+files, and uses a stable hash-derived bootstrap seed for reproducible aggregate CIs.
+It preserves each metric's `ci_scope` and writes a companion resource table
+`results/tables/main_resources.csv` with eval/total runtime, normalized peak memory,
+device, git SHA, and trainable parameter names/count.
+
+Evaluation fails closed on inconsistent inputs: array length or embedding-shape
+mismatches, duplicate relative paths, missing tune/test splits, class labels assigned
+to multiple groups, stale embeddings sidecars, manifest hash mismatches, reordered
+embedding rows, and checkpoint seed/model/projection mismatches. The evaluation sidecar
+also records the dataset path, git SHA, package versions, embeddings hash, checkpoint
+hash, and normalized peak memory.
+
 Figures are `TODO`; the numeric table is the current headline artifact.
 
 ## Limitations
@@ -156,6 +181,12 @@ Figures are `TODO`; the numeric table is the current headline artifact.
 - The sorted-folder-name class index still needs official synset validation.
 - Projection-only NegGrad+ may be too weak; a negative result is a valid result.
 - MPS can be nondeterministic. CPU parity tests and multi-seed variance are required.
+- MMD, CKA, and Procrustes are **deferred** and not reported here. The current evaluation
+  covers probes, kNN, zero-shot, retrieval, top-k/macro-F1, cosine drift, and effective
+  rank; distributional and representation-alignment claims are out of scope until those
+  metrics are implemented and reviewed.
+- Effective rank only has a seed-level interval; a within-seed sample CI would treat a
+  whole embedding-matrix property as if it were an average over independent row metrics.
 - No captions, source URLs, or license metadata exist in the local class-folder download;
   these are recorded as `TODO`.
 

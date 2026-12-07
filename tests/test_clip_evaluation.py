@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -83,6 +84,7 @@ def _synthetic_context() -> EvalContext:
         config=config,
         seed=0,
         n_boot=50,
+        relative_paths=np.array([f"row-{index}" for index in range(len(baseline))]),
     )
 
 
@@ -99,3 +101,61 @@ def test_retain_drift_is_lower_is_better() -> None:
 
     assert rows["embedding_drift_retain"]["lower_is_better"] is True
     assert rows["embedding_drift_dog"]["lower_is_better"] is False
+
+
+def test_headline_rows_use_sample_scope_and_fresh_tpr() -> None:
+    rows = {row["metric"]: row for row in compute_evaluation_rows(_synthetic_context())}
+
+    fresh_tpr = rows["fresh_dog_probe_tpr_at_fpr_1pct"]
+    assert fresh_tpr["ci_scope"] == "sample"
+    assert fresh_tpr["n"] > 1
+    assert np.isfinite(fresh_tpr["baseline"])
+    assert np.isfinite(fresh_tpr["unlearned"])
+
+    for metric in (
+        "frozen_dog_probe_auc",
+        "frozen_dog_probe_tpr_at_fpr_1pct",
+        "retain_top1_fresh_probe",
+        "retrieval_R1",
+        "embedding_drift_retain",
+    ):
+        assert rows[metric]["ci_scope"] == "sample"
+        assert rows[metric]["n"] > 1
+
+
+def test_effective_rank_has_seed_scope_only() -> None:
+    row = {row["metric"]: row for row in compute_evaluation_rows(_synthetic_context())}[
+        "effective_rank_test"
+    ]
+
+    assert row["ci_scope"] == "seed"
+    assert row["n"] == 0
+    assert np.isnan(row["baseline_ci_low"])
+    assert np.isnan(row["baseline_ci_high"])
+    assert np.isnan(row["unlearned_ci_low"])
+    assert np.isnan(row["unlearned_ci_high"])
+    assert np.isnan(row["delta_std"])
+    assert np.isnan(row["delta_ci_low"])
+    assert np.isnan(row["delta_ci_high"])
+
+
+def test_evaluation_guards_reject_misaligned_arrays() -> None:
+    context = _synthetic_context()
+
+    with pytest.raises(ValueError, match="inconsistent lengths"):
+        compute_evaluation_rows(replace(context, splits=context.splits[:-1]))
+
+    with pytest.raises(ValueError, match="populated 'test' split"):
+        compute_evaluation_rows(
+            replace(context, splits=np.where(context.splits == "test", "tune", context.splits))
+        )
+
+    with pytest.raises(ValueError, match="duplicate evaluation rows"):
+        compute_evaluation_rows(
+            replace(context, relative_paths=np.array(["same"] * len(context.baseline)))
+        )
+
+    groups = context.groups.copy()
+    groups[np.where(context.class_idx == RETAIN_LABELS[0])[0][0]] = "dog"
+    with pytest.raises(ValueError, match="multiple groups"):
+        compute_evaluation_rows(replace(context, groups=groups))
