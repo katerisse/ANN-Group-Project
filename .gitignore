@@ -43,7 +43,11 @@ artifacts/
 manifests/phase1_local*
 data/manifests/ghost.csv
 data/manifests/ghost.json
-results/
+results/*
+!results/clip-results/
+!results/resnet50-results/
+!results/clip-results/**/*.png
+!results/resnet50-results/**/*.png
 results/figures/
 reports/raw/
 results/tables/main_ghost.csv
