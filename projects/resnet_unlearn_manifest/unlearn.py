@@ -6,7 +6,7 @@ the final classifier head with a few NegGrad steps on dog images, and report
 dog/retain top-1 before and after. This script is deliberately standalone: it
 reads a manifest CSV directly and imports nothing from ``src/unlearning``.
 
-Example (once the #67 subset manifest exists):
+Example:
 
     python projects/simple_resnet_unlearn/unlearn.py \
         --manifest /path/to/subset_manifest.csv \
