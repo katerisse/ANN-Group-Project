@@ -194,3 +194,70 @@ def test_head_weight_delta_l2_grows_after_neggrad():
     unlearn.neggrad_step(model, images, labels, keras.optimizers.SGD(learning_rate=0.5))
 
     assert unlearn.head_weight_delta_l2(original, model) > 0.0
+
+
+def test_select_image_rows_zero_means_all():
+    rows = [{"id": i} for i in range(5)]
+    assert unlearn.select_image_rows(rows, 0) == rows
+    assert unlearn.select_image_rows(rows, -1) == rows
+    assert unlearn.select_image_rows(rows, 2) == rows[:2]
+
+
+def test_evaluate_chunked_matches_unchunked():
+    logits = np.full((4, 1000), -10.0, dtype=np.float32)
+    logits[0, 151] = 5.0
+    logits[1, 152] = 5.0
+    logits[2, 0] = 5.0
+    logits[3, 1] = 5.0
+    labels = np.array([151, 151, 0, 0])
+
+    class BatchModel:
+        def __call__(self, batch, training=False):
+            # Treat the batch itself as logits for this synthetic test.
+            return tf.constant(batch)
+
+    model = BatchModel()
+    expected = unlearn.evaluate(model, logits, labels, {151, 152})
+    chunked = unlearn.evaluate(model, logits, labels, {151, 152}, chunk_size=2)
+
+    assert chunked == expected
+
+
+def test_evaluate_rows_matches_evaluate(tmp_path):
+    manifest, root = _fixture(tmp_path)
+    rows = unlearn.load_rows(manifest)
+    eval_rows = unlearn.select_rows(rows, "val_test")
+    images, labels = unlearn.load_images(root, eval_rows, 0)
+
+    class IdentityModel:
+        """Predict the class encoded in the first pixel value of each image."""
+
+        def __call__(self, batch, training=False):
+            batch = np.asarray(batch)
+            out = np.full((len(batch), 1000), -10.0, dtype=np.float32)
+            for i in range(len(batch)):
+                # Images are small synthetic fixtures; recover the label by argmax
+                # over a known mapping: we just use the actual labels by order.
+                out[i, 0] = 5.0
+            return tf.constant(out)
+
+    # Use a model that predicts the exact label by looking it up from the image
+    # content: easier to compare via a deterministic model returning true labels.
+    class TrueLabelModel:
+        def __init__(self, all_images, all_labels):
+            self.lookup = {
+                images[i].tobytes(): int(all_labels[i]) for i in range(len(all_labels))
+            }
+
+        def __call__(self, batch, training=False):
+            batch = np.asarray(batch)
+            out = np.full((len(batch), 1000), -10.0, dtype=np.float32)
+            for i in range(len(batch)):
+                label = self.lookup.get(batch[i].tobytes(), 0)
+                out[i, label] = 5.0
+            return tf.constant(out)
+
+    model = TrueLabelModel(images, labels)
+    direct = unlearn.evaluate(model, images, labels, {151})
+    by_rows = unlearn.evaluate_rows(model, root, eval_rows, {151}, 0, chunk_size=2)
+    assert direct == by_rows
